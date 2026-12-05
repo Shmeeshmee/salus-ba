@@ -40,7 +40,7 @@ var (
 )
 
 // euRegions are the Azure regions in the EU/EEA a recognizer may connect to: patient audio stays in the EU
-// (CLAUDE.md "Residency and processors").
+// (docs/agents/privacy.md "Residency and processors").
 var euRegions = map[string]bool{
 	"westeurope": true, "northeurope": true, "germanywestcentral": true, "francecentral": true,
 	"swedencentral": true, "italynorth": true, "polandcentral": true, "spaincentral": true, "norwayeast": true,

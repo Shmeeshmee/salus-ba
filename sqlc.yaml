@@ -1,4 +1,4 @@
-# sqlc: one entry per domain with queries (CLAUDE.md "Go architecture"). `make sqlc` generates
+# sqlc: one entry per domain with queries (docs/agents/architecture.md "Go architecture"). `make sqlc` generates
 # internal/<domain>/<domain>db from the domain's query.sql against the schema in migrations/; the generated
 # package is imported only by that domain's repository_postgres.go (archcheck) and never edited by hand.
 version: "2"

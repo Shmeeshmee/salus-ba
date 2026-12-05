@@ -18,5 +18,5 @@ domain still applies. This is not a microservice architecture.
 
 - Each binary scales and restarts on its own; one Docker image builds all of them.
 - No inter-service API to version: binaries communicate through Postgres (River jobs) and Redis pub/sub.
-- A new binary needs a reason (different load or lifecycle) and an entry in CLAUDE.md "Layout".
+- A new binary needs a reason (different load or lifecycle) and an entry in docs/agents/architecture.md "Layout".
 - Deployments must run `migrate` before the other binaries start.

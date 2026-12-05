@@ -220,7 +220,7 @@ off, over a window of 30 to 730 days, default 180). The patient's 24-hour cancel
   Redis restart would drop holds while the slot stays hidden or, worse, double-offer it.
 - **A slot-level lock without a status** (an offer row only): the public search would have to read offers on every
   query of the directory; the `busy-tentative` status keeps the search as it is.
-- **A separate `waitlist` domain**: fewer edits to `appointment`, but CLAUDE.md names domains after the FHIR resource
-  they own, and FHIR's waitlist is an `Appointment` status; a new domain would also need CLAUDE.md's lists changed.
+- **A separate `waitlist` domain**: fewer edits to `appointment`, but docs/agents/architecture.md names domains after the FHIR resource
+  they own, and FHIR's waitlist is an `Appointment` status; a new domain would also need docs/agents/architecture.md's lists changed.
 - **Signed (HMAC) links without a table**: no storage, but no single use, and no way to expire one when the
   appointment changes.

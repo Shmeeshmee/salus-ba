@@ -36,7 +36,7 @@ var (
 var suggestionKinds = []string{"diagnosis", "question", "red_flag", "term"}
 
 // languageNames name the product's languages (the enum language's tags) in the prompts; Serbian is ijekavian in
-// both scripts (CLAUDE.md "Languages"). Another tag is named as it is.
+// both scripts (docs/agents/frontend.md "Languages"). Another tag is named as it is.
 var languageNames = map[string]string{
 	"bs": "Bosnian", "hr": "Croatian", "sr-Latn": "Serbian (ijekavian, Latin script)",
 	"sr-Cyrl": "Serbian (ijekavian, Cyrillic script)", "en": "English", "de": "German", "ar": "Arabic",
