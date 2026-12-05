@@ -113,7 +113,7 @@ func (s *Service) recordSearch(ctx context.Context, c Caller, msgs []Message) er
 
 // readableResults keeps of msgs, found by the scope's row-level security, those the caller reads by the chat's own rules,
 // as enter decides for one conversation: access.ReadsChat over the participant and the patient's consent, after
-// their history_from_seq. The database and the service decide alike (CLAUDE.md, "Access control in the service").
+// their history_from_seq. The database and the service decide alike (docs/agents/privacy.md, "Access control in the service").
 func (s *Service) readableResults(ctx context.Context, w who, msgs []Message) ([]Message, error) {
 	from := map[string]int64{} // per conversation, the number after which the caller reads; -1 for none
 	out := msgs[:0:0]

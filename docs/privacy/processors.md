@@ -1,7 +1,7 @@
 # Processors
 
 Every third party that touches personal data on our behalf (GDPR Art. 28). A processor needs a signed DPA
-and an entry here **before** it is wired in (CLAUDE.md "GDPR and health data"). Data stays in the EU/EEA.
+and an entry here **before** it is wired in (docs/agents/privacy.md "GDPR and health data"). Data stays in the EU/EEA.
 
 Status as of 2026-11-04 (accounts feature, package 5): **no processor is wired in.** Everything that runs
 today runs in our own compose stack: Postgres, Redis, Mailpit (local e-mail catcher, synthetic data only)

@@ -20,7 +20,7 @@ address, no aggregate, and no erasure or restriction feature yet. Every clinic t
 
 Three things need a decision that outlasts the feature: where the codes and groups come from (a licence
 question), how the figures are computed (performance and correctness), and what makes the platform figures
-anonymous (GDPR, CLAUDE.md top rule 4).
+anonymous (GDPR, docs/agents/architecture.md top rule 4).
 
 ## Options for the ICD-10 source
 

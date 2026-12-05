@@ -28,7 +28,7 @@ and gives this worktree its own `COMPOSE_PROJECT_NAME` and ports (`deployments/.
 
 ## 1. Read
 
-1. `CLAUDE.md` (the root rules) and the CLAUDE.md section that points at this plan.
+1. `CLAUDE.md` (the root rules) and `docs/agents/workflow.md`.
 2. `<plan>/README.md`, `<plan>/SPEC.md`, then `<plan>/PROGRESS.md` from the latest entry backwards.
 3. The package's section in `<plan>/IMPLEMENTATION_PLAN.md`, its "Rules for every package", "Check sets"
    and "Definition of done".
@@ -48,7 +48,7 @@ branch (`git log --oneline`). If one is missing, stop (section 6).
 - Build to the defaults in `SPEC.md`'s open-points section. Do not reopen a settled decision.
 - Work test first: write the failing test, see it fail, make it pass, refactor. No production code without a
   test that asked for it.
-- Follow every rule in CLAUDE.md and the plan: the top rules (simple code, TDD, FHIR, GDPR), architecture
+- Follow every rule in CLAUDE.md, the `docs/agents/` files it points to, and the plan: the top rules (simple code, TDD, FHIR, GDPR), architecture
   (archcheck, ownership.yaml), privacy (no patient data in a log line, metric, trace, error message or test
   fixture; every access to patient data writes an `AuditEvent`), migrations.
 - Choose the simplest design that passes the tests. Do not add an abstraction, dependency or package the
