@@ -1,6 +1,6 @@
 # Runtime image for every Go binary under cmd/ (api, migrate, worker, scheduler, notifier, agent, salusctl).
 # Compose picks the binary with `command`. Static binaries on distroless, running as a non-root user.
-FROM golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee AS build
+FROM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS build
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-buildvcs=false
 WORKDIR /src
 COPY go.mod go.sum ./
