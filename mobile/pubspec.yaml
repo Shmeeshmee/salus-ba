@@ -58,12 +58,12 @@ dependencies:
 
   # Video consultations (docs/consultation/SPEC.md "Mobile client"): LiveKit's Flutter SDK, reached only
   # through lib/call.dart. Pinned exact.
-  livekit_client: 2.13.2
+  livekit_client: 2.15.0
 
   # Camera and microphone permissions: whether they are still to be asked (M35 before the system prompt on
   # Android), and the device settings when they were denied (M11), which neither livekit_client nor
   # url_launcher can open on Android. Reached only through lib/call.dart. Pinned exact.
-  permission_handler: 13.0.2
+  permission_handler: 13.1.1
 
   # livekit_client logs through package:logging, which it already depends on; lib/call.dart turns that log off
   # (its connection steps carry the signalling URL with the token), and the logger's level can only be set with
@@ -83,7 +83,7 @@ dependencies:
   share_plus: 13.3.1
   # The streamed upload with its Content-Length (lib/booking.dart): the generated client's own HTTP package, now
   # used directly. Pinned exact, the version the client resolves.
-  http: 1.6.0
+  http: 1.7.0
 
 dev_dependencies:
   flutter_test:
