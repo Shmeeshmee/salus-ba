@@ -63,7 +63,7 @@ dependencies:
   # Camera and microphone permissions: whether they are still to be asked (M35 before the system prompt on
   # Android), and the device settings when they were denied (M11), which neither livekit_client nor
   # url_launcher can open on Android. Reached only through lib/call.dart. Pinned exact.
-  permission_handler: 13.0.2
+  permission_handler: 13.1.1
 
   # livekit_client logs through package:logging, which it already depends on; lib/call.dart turns that log off
   # (its connection steps carry the signalling URL with the token), and the logger's level can only be set with
@@ -75,7 +75,7 @@ dependencies:
   # The camera (photo and video) and the photo library: Flutter's own plugin, the system pickers on both platforms.
   image_picker: 1.2.4
   # PDFs from the documents: the system document picker on both platforms.
-  file_picker: 13.1.0
+  file_picker: 13.6.3
   # The share sheet (docs/consultation/SPEC.md "Patient documents"): a signed document's PDF to open in a viewer,
   # save to the device's files or send, and the transcript copy as text. Flutter has no share sheet of its own, and
   # one needs platform code on iOS and Android; share_plus is the Flutter Community's plugin. Reached only through
@@ -83,7 +83,7 @@ dependencies:
   share_plus: 13.3.1
   # The streamed upload with its Content-Length (lib/booking.dart): the generated client's own HTTP package, now
   # used directly. Pinned exact, the version the client resolves.
-  http: 1.6.0
+  http: 1.7.0
 
 dev_dependencies:
   flutter_test:
