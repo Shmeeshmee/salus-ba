@@ -13,7 +13,7 @@
 # without CVE-2026-78661 (HIGH, in x/net/html). xcaddy's --with takes a package, not a bare module, so it names the
 # affected package x/net/html; drop that --with once a Caddy release requires v0.62.0 or later. Trivy still reports
 # github.com/go-jose/go-jose/v3 v3.0.5 (CVE-2026-116587, HIGH), which has no fixed release yet.
-FROM caddy:2.11.9-builder@sha256:cda07fe9d82728c7ac44d844306d435e98131423dc7b114f05a8a8ecfff94707 AS build
+FROM caddy:2.11.9-builder@sha256:409a9e515de42fb07fda78ac23b0c37f75d6a039858c399cad3de5c1c97eeeeb AS build
 RUN xcaddy build --with github.com/mholt/caddy-l4@v0.1.2 --with golang.org/x/net/html@v0.62.0 \
     && setcap cap_net_bind_service=+ep /usr/bin/caddy
 
