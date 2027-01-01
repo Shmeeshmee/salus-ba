@@ -1,7 +1,8 @@
 # MKB-10 diagnosis list
 
 `mkb10.csv` is the full MKB-10 (ICD-10) list: 14,291 codes in 22 chapters, each with a Serbian name, and 9,825 of them
-with a Latin name. It is reference data and holds nothing about patients. Nothing reads it yet: the import comes with issue #156.
+with a Latin name. It is reference data and holds nothing about patients. `salusctl mkb10 import` loads it into `mkb10_code` and
+`mkb10_label` (issue #156), and `salusctl mkb10 import-synonyms` the everyday names of `synonyms.csv`.
 
 ## Source and terms
 
@@ -35,3 +36,35 @@ UTF-8, comma separated, in the source's order.
   the external causes (V to Y), the factors influencing health (Z) and the special codes (U), 40 of pregnancy and
   childbirth (O) and 24 of mental disorders (F).
 - Repeated and non-breaking spaces became one space.
+
+## Import
+
+```
+salusctl mkb10 import \
+  -source 'Institut za javno zdravlje Srbije "Dr Milan Jovanović Batut", MKB-10 2010 (MKB102010Knjiga1errata2017.xls), data.gov.rs' \
+  -licence 'data.gov.rs open data terms, https://data.gov.rs/sr/terms/' \
+  assets/mkb10/mkb10.csv
+salusctl mkb10 import-synonyms assets/mkb10/synonyms.csv
+```
+
+- The source and the licence are required and stored with every code.
+- The list is imported all or nothing: a malformed row (a code out of its form, a level that does not fit it, a
+  four-place code without its three-place code before it, an empty or `#` name) refuses the whole file and names
+  its lines. Codes are inserted or updated, never deleted, so a favourite or a recorded diagnosis keeps its code.
+  The Serbian name is the `sr-Latn` label and the Latin name the `la` label, both preferred and reviewed; an empty
+  `name_la` stores no label. Running it again with the same file changes nothing.
+- Synonyms are applied row by row; a row naming a code that is not in the list is refused, the rest applied.
+
+## Synonyms
+
+`synonyms.csv` holds everyday names of codes that patients and doctors use and the source does not (aterom for L72,
+upala pluća for J18, visok pritisak for I10). Written by us, not by the source.
+
+| Column | What it is |
+| --- | --- |
+| `code` | An MKB-10 code of `mkb10.csv` |
+| `language` | A `term_language` tag, `bs` for all of them so far |
+| `label` | The everyday name |
+| `status` | `draft` until a doctor reviews it, then `reviewed` |
+
+Every synonym is `draft`: a doctor has to review them before they are presented as reviewed.
