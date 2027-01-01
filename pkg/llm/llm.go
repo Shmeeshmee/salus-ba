@@ -1,7 +1,7 @@
 // Package llm holds the ports of the language-model tasks: translating a segment, suggesting from a
 // transcript, filling a document's fields from it, and summarising a conversation. It knows nothing of consultations; a caller maps its
 // own types in and out. llmtest has in-memory fakes. An implementation that sends text to a hosted model
-// needs its DPA and an entry in docs/privacy/processors.md first (CLAUDE.md "GDPR and health data").
+// needs its DPA and an entry in docs/privacy/processors.md first (docs/agents/privacy.md "GDPR and health data").
 package llm
 
 import "context"

@@ -6,8 +6,8 @@ argument-hint: 'Add or change a domain, an endpoint, a rule or a query'
 
 # Go domain
 
-How to build inside one domain package. CLAUDE.md ("Top rules", "Go architecture", "TDD", "FHIR", "GDPR and
-health data") is the authority; this is the working loop.
+How to build inside one domain package. CLAUDE.md ("Go") and `docs/agents/` (`architecture.md`: "Top rules", "Go architecture"; `testing.md`: "TDD"; `api.md`:
+"FHIR"; `privacy.md`: "GDPR and health data") are the authority; this is the working loop.
 
 ## Before you start
 

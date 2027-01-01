@@ -5050,7 +5050,7 @@ export interface components {
             key: string;
             lines: components["schemas"]["TermSpan"][][];
         };
-        /** @description A short plain-language explanation of a term in an app language, for patients and staff: informational, never a diagnosis (CLAUDE.md "Copy"), and labelled as such wherever it is shown. */
+        /** @description A short plain-language explanation of a term in an app language, for patients and staff: informational, never a diagnosis (docs/agents/frontend.md "Copy"), and labelled as such wherever it is shown. */
         TermExplanation: {
             /** Format: uuid */
             termId: string;

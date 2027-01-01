@@ -1,4 +1,4 @@
-# golangci-lint v2, run by `make lint` in the tools container. The linter set is CLAUDE.md's ("Checks");
+# golangci-lint v2, run by `make lint` in the tools container. The linter set is docs/agents/testing.md's ("Checks");
 # depguard and forbidigo encode its architecture rules, archcheck covers the rest.
 version: "2"
 

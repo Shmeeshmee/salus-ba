@@ -44,7 +44,7 @@ func (j *fakeJobs) truncate(n int) {
 	j.sent, j.inTx = j.sent[:n], j.inTx[:n]
 }
 
-// secretText is a recognisable synthetic message: it must appear in no job argument (CLAUDE.md "Background work").
+// secretText is a recognisable synthetic message: it must appear in no job argument (docs/agents/architecture.md "Background work").
 const secretText = "Synthetic secret text 7f3a: never in a notification"
 
 // A new message enqueues one chat_message_sent job in the send's transaction, with opaque ids only (SAL-29); a

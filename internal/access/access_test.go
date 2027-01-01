@@ -340,7 +340,7 @@ func TestRequestsQuestionnaire_OverEveryRoleConsentAppointmentAndClinic(t *testi
 // ConsultationRecord: what was said in the consultation of appointment a (its live stream and its transcript,
 // docs/plans/consult-intelligence.md "Access") is the appointment's practitioner's with an active consent, and
 // nobody else's: not the clinic's admin, and not after a revocation, even for a consultation that started
-// before it (CLAUDE.md "Revocation takes effect immediately"). The patient's own copy comes with the export.
+// before it (docs/agents/privacy.md "Revocation takes effect immediately"). The patient's own copy comes with the export.
 func TestConsultationRecord_OverEveryRoleConsentAppointmentAndClinic(t *testing.T) {
 	want := map[string]bool{
 		"practitioner/active/past/match":   true,

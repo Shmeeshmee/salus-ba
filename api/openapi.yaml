@@ -10578,7 +10578,7 @@ components:
       required: [termId, language, text, review, versionId, lastUpdated]
       description: >-
         A short plain-language explanation of a term in an app language, for patients and staff: informational,
-        never a diagnosis (CLAUDE.md "Copy"), and labelled as such wherever it is shown.
+        never a diagnosis (docs/agents/frontend.md "Copy"), and labelled as such wherever it is shown.
       properties:
         termId: {type: string, format: uuid}
         language: {$ref: "#/components/schemas/Language"}

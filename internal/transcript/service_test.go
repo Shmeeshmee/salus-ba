@@ -76,7 +76,7 @@ func TestStore_IsNotFoundForAnUnknownEncounter(t *testing.T) {
 	}
 }
 
-// After a revocation nothing more is written (CLAUDE.md "Revocation takes effect immediately"; migration 00031),
+// After a revocation nothing more is written (docs/agents/privacy.md "Revocation takes effect immediately"; migration 00031),
 // also for a consultation that started before it, which the clinic's scope still shows: the refusal is audited.
 func TestStore_WritesNothingAfterARevocation(t *testing.T) {
 	f := newFixture()

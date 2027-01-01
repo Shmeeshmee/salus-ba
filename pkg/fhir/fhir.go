@@ -184,7 +184,7 @@ func NewSearchset(self string, matches, included []BundleEntry) Bundle {
 }
 
 // IsUUID tells whether s is a UUID in its 8-4-4-4-12 hexadecimal form, as every resource id of this server is
-// (CLAUDE.md "FHIR": ids are opaque UUIDs).
+// (docs/agents/api.md "FHIR": ids are opaque UUIDs).
 func IsUUID(s string) bool {
 	if len(s) != 36 {
 		return false

@@ -42,7 +42,7 @@ func TestRegisterDevice_StoresTheTokenOfThePatientsAppAndUnregisterDeletesIt(t *
 	}
 }
 
-// The app is the patients' (CLAUDE.md "Product"): staff register nothing. A platform or token the contract refuses
+// The app is the patients' (docs/agents/architecture.md "Product"): staff register nothing. A platform or token the contract refuses
 // is invalid, and the error never holds the token.
 func TestRegisterDevice_RefusesStaffAndInvalidTokens(t *testing.T) {
 	f := newChatFixture(t)

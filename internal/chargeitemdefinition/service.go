@@ -28,7 +28,7 @@ const (
 	currencyBAM   = "BAM"
 )
 
-// languages are the tags of the Postgres enum language (CLAUDE.md "Languages"): a patient's languages.
+// languages are the tags of the Postgres enum language (docs/agents/frontend.md "Languages"): a patient's languages.
 var languages = []string{"bs", "hr", "sr-Latn", "sr-Cyrl", "en", "de", "ar", "tr", "it", "fr"}
 
 // Transactor runs fn in a transaction that travels in the context (postgres.Transactor).

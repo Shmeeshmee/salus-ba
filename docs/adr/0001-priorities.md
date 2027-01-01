@@ -19,4 +19,4 @@ a measurement, the simplest code that passes the tests wins. GDPR is never trade
 - A change that adds complexity for speed carries its measurement in the same commit, before and after.
 - Reviewers reject "faster" without numbers.
 - Elegance breaks ties only; it never justifies an abstraction on its own.
-- CLAUDE.md "Top rules" rule 1 states this order.
+- docs/agents/architecture.md "Top rules" rule 1 states this order.

@@ -63,7 +63,7 @@ func main() {
 		fmt.Printf("%s: %s: %s\n", v.File, v.Rule, v.Detail)
 	}
 	if len(vs) > 0 {
-		fmt.Printf("archcheck: %d violation(s); see CLAUDE.md \"Go architecture\" (allowlist.yaml only shrinks)\n", len(vs))
+		fmt.Printf("archcheck: %d violation(s); see docs/agents/architecture.md \"Go architecture\" (allowlist.yaml only shrinks)\n", len(vs))
 		os.Exit(1)
 	}
 }

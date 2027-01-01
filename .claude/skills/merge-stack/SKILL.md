@@ -56,7 +56,7 @@ Only when every non-hold package of RUN.tsv has a merged PR. Never after a parti
 2. `git mv <plan>/PROGRESS.md <plan>/archive/PROGRESS_LOG.md`, then a new short `<plan>/PROGRESS.md` with only the
    status table, Decisions, "Waiting on people", any "Carried into" notes, and `Full log: archive/PROGRESS_LOG.md`.
 3. `<plan>/README.md` status line: "Done <date>; log archived" (or "Done up to <package>; <rows> on hold until <reason>").
-4. Root `CLAUDE.md`: the plan's section becomes one or two lines (what it built, pointer to `<plan>/README.md`); with
+4. `docs/agents/workflow.md`: the plan's section, if it has one, becomes one or two lines (what it built, pointer to `<plan>/README.md`); with
    hold rows, one more line on how to resume (`bash scripts/run-feature.sh <plan> --unhold --from <package>`).
 5. `make check-docs` passes. Commit `docs(<prefix>): archive progress log`, push, PR to the base, checks green,
    squash-merge. No Jira keys.

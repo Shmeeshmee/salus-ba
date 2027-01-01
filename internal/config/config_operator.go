@@ -25,7 +25,7 @@ func LoadOperator() (Operator, error) {
 	if o.Language == "" {
 		o.Language = "bs"
 	}
-	// The BCP 47 tags of the Postgres enum language (CLAUDE.md "Languages").
+	// The BCP 47 tags of the Postgres enum language (docs/agents/frontend.md "Languages").
 	if !slices.Contains([]string{"bs", "hr", "sr-Latn", "sr-Cyrl", "en", "de", "ar", "tr", "it", "fr"}, o.Language) {
 		return Operator{}, errors.New("config: SALUS_OPERATOR_LANGUAGE is not one of the ten languages")
 	}

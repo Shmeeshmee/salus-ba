@@ -102,14 +102,14 @@ with synthetic data; each blocks real patient data, and each is the owner's deci
    refuses an env file that contains them. Bitwarden keeps the only other copy, for a restore. Limits, accepted for
    the pilot: the `deploy` user is in the `docker` group and therefore root-equivalent, so the file protects the keys
    from the env file's copies (GitHub, releases), from a copy of the server's disk and from a detached volume, not
-   from someone who already has `deploy` or root on the running server. This is the exception to CLAUDE.md's "keys
+   from someone who already has `deploy` or root on the running server. This is the exception to docs/agents/privacy.md's "keys
    from the KMS" for the single-server deployment; a KMS replaces it when the deployment outgrows one server or a
    customer asks for one.
 4. **Decided: plaintext between containers on the one host.** Postgres, Redis, Garage, ClamAV, LiveKit's API and
    the Go binaries talk without TLS over the compose network, a Docker bridge that never leaves the machine.
    Everything that leaves the host is encrypted in transit: TLS (Caddy, TURN over TLS, SMTP), DTLS-SRTP (WebRTC
    media and TURN over UDP) and SSH (deploys, SFTP to the Storage Box, which also carries only `age`-encrypted
-   files). This is the exception to CLAUDE.md's "TLS inside the cluster" for one host: a second server, or any
+   files). This is the exception to docs/agents/privacy.md's "TLS inside the cluster" for one host: a second server, or any
    service moved off this one, brings TLS on that link with it.
 5. **Decided: e-mail through an EU SMTP relay, Brevo or Mailjet.** The notifier sends through an SMTP relay with
    authentication and TLS (STARTTLS or implicit TLS), configured by `SMTP_*` and provider-agnostic: Brevo

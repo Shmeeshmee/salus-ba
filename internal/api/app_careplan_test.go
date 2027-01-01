@@ -88,7 +88,7 @@ func TestNew_ATreatmentPlanBooksEveryStepOrNoneAndCancelsItsVisits(t *testing.T)
 }
 
 // Only the clinic's admin and a practitioner who has or had a visit with the patient work with the patient's plans
-// (CLAUDE.md "GDPR and health data", the care relationship): a second practitioner of the clinic without one is
+// (docs/agents/privacy.md "GDPR and health data", the care relationship): a second practitioner of the clinic without one is
 // answered as for a patient they cannot see, and each refusal is audited; a patient the clinic does not have is not
 // found. The plan's steps name their service.
 func TestNew_ATreatmentPlanIsOnlyForTheClinicsAdminAndThePatientsPractitioner(t *testing.T) {
