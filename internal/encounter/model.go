@@ -17,6 +17,16 @@ const (
 	StatusFinished   Status = "finished"
 )
 
+// Class is Encounter.class (http://terminology.hl7.org/CodeSystem/v3-ActCode): a video consultation or an
+// in-person visit.
+type Class string
+
+// The classes.
+const (
+	ClassVirtual    Class = "VR"
+	ClassAmbulatory Class = "AMB"
+)
+
 // Encounter is one consultation. PatientID and PractitionerRoleID are its subject and participant, copied
 // once from the appointment when it starts.
 type Encounter struct {
@@ -29,6 +39,7 @@ type Encounter struct {
 	PatientID          string // Encounter.subject
 	PractitionerRoleID string // Encounter.participant.individual
 	Status             Status
+	Class              Class // VR for a video consultation, AMB for an in-person visit
 	VersionID          int32 // meta.versionId
 }
 

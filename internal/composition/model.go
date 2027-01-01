@@ -99,13 +99,25 @@ func (f Field) invalidField() string {
 // FieldType is what a template field holds (llm.FieldType names the same four for the model).
 type FieldType string
 
-// The field types: free text; a list, one item per line; a date, YYYY-MM-DD; a coded term, one ICD-10 code.
+// The field types: free text; a list, one item per line; a date, YYYY-MM-DD; a coded term, one ICD-10 code; the
+// diagnoses of a visit report, in Diagnoses (the main one first), its value empty.
 const (
-	FieldText  FieldType = "text"
-	FieldList  FieldType = "list"
-	FieldDate  FieldType = "date"
-	FieldCoded FieldType = "coded"
+	FieldText      FieldType = "text"
+	FieldList      FieldType = "list"
+	FieldDate      FieldType = "date"
+	FieldCoded     FieldType = "coded"
+	FieldDiagnoses FieldType = "diagnoses"
 )
+
+// Diagnosis is one diagnosis of a diagnoses field: an MKB-10 code, or no code (the practitioner's choice) and then a
+// text of its own; a detail text (side, place, size); and whether it is only suspected (Condition.verificationStatus
+// provisional rather than confirmed). Health data (GDPR Art. 9).
+type Diagnosis struct {
+	Code        string `json:"code,omitempty"` // empty: Text is required
+	Text        string `json:"text,omitempty"`
+	Detail      string `json:"detail,omitempty"`
+	Provisional bool   `json:"provisional,omitempty"`
+}
 
 // TemplateStatus is whether a template's wording has been reviewed by its clinic: a draft (as the seeded
 // examples are, placeholders for the clinic's doctor to review) or active. Both can be drafted from.
@@ -216,11 +228,13 @@ type Draft struct {
 }
 
 // DraftField is a field of a draft as stored in document_draft.fields: the event's field with the template
-// field's type, label, instruction and required flag as they were drafted.
+// field's type, label, instruction and required flag as they were drafted. A diagnoses field holds its diagnoses in
+// order, the main one first.
 type DraftField struct {
-	Type        FieldType `json:"type"`
-	Label       string    `json:"label"`
-	Instruction string    `json:"instruction,omitempty"`
+	Type        FieldType   `json:"type"`
+	Label       string      `json:"label"`
+	Instruction string      `json:"instruction,omitempty"`
+	Diagnoses   []Diagnosis `json:"diagnoses,omitempty"`
 	Field
 	Required bool `json:"required"`
 }
