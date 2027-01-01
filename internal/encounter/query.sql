@@ -1,8 +1,8 @@
 -- name: StartEncounter :one
--- The practitioner's first join, in the clinic's scope; a concurrent start for the appointment waits for this
+-- The practitioner's first join (VR) or the start of an in-person visit (AMB), in the clinic's scope; a concurrent start for the appointment waits for this
 -- one's commit and then inserts nothing (no row).
-INSERT INTO encounter (appointment_id, organization_id, patient_id, practitioner_role_id, status, period_start, created_at, updated_at)
-VALUES (@appointment_id, @organization_id, @patient_id, @practitioner_role_id, 'in-progress', @period_start, @period_start, @period_start)
+INSERT INTO encounter (appointment_id, organization_id, patient_id, practitioner_role_id, status, class, period_start, created_at, updated_at)
+VALUES (@appointment_id, @organization_id, @patient_id, @practitioner_role_id, 'in-progress', @class, @period_start, @period_start, @period_start)
 ON CONFLICT (appointment_id) DO NOTHING
 RETURNING id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
           version_id, status, class;

@@ -41,7 +41,7 @@ func (r *postgresRepository) Start(ctx context.Context, e Encounter) (Encounter,
 		return Encounter{}, false, errors.New("encounter: an id is not a UUID")
 	}
 	row, err := r.q(ctx).StartEncounter(ctx, encounterdb.StartEncounterParams{
-		AppointmentID: appt, OrganizationID: org, PatientID: patient, PractitionerRoleID: role, PeriodStart: ts(e.PeriodStart),
+		AppointmentID: appt, OrganizationID: org, PatientID: patient, PractitionerRoleID: role, Class: string(e.Class), PeriodStart: ts(e.PeriodStart),
 	})
 	if errors.Is(err, pgx.ErrNoRows) { // the appointment has one already
 		row, err = r.q(ctx).EncounterByAppointment(ctx, appt)
@@ -161,6 +161,6 @@ func toEncounter(row encounterdb.Encounter) Encounter {
 		PeriodStart: row.PeriodStart.Time, PeriodEnd: row.PeriodEnd.Time, LastUpdated: row.UpdatedAt.Time,
 		ID: row.ID.String(), AppointmentID: row.AppointmentID.String(), OrganizationID: row.OrganizationID.String(),
 		PatientID: row.PatientID.String(), PractitionerRoleID: row.PractitionerRoleID.String(),
-		Status: Status(row.Status), VersionID: row.VersionID,
+		Status: Status(row.Status), Class: Class(row.Class), VersionID: row.VersionID,
 	}
 }

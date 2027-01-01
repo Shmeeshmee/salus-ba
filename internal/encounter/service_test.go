@@ -42,7 +42,7 @@ func TestStart_CreatesTheEncounterInProgressAtTheJoinTime(t *testing.T) {
 	got, err := f.start(t, apptA)
 	want := encounter.Encounter{
 		ID: got.ID, AppointmentID: apptA, OrganizationID: clinicA, PatientID: patientA, PractitionerRoleID: roleA1,
-		Status: encounter.StatusInProgress, PeriodStart: joined, LastUpdated: joined, VersionID: 1,
+		Status: encounter.StatusInProgress, Class: encounter.ClassVirtual, PeriodStart: joined, LastUpdated: joined, VersionID: 1,
 	}
 	if err != nil || got != want || got.ID == "" {
 		t.Fatalf("Start() = %+v, %v;\nwant %+v", got, err, want)
