@@ -9272,6 +9272,13 @@ components:
       content:
         application/json:
           schema: {$ref: "#/components/schemas/DraftEvent"}
+    VisitEncounter:
+      description: The visit's encounter; its ETag is its version.
+      headers:
+        ETag: {schema: {type: string}}
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/VisitEncounter"}
     DocumentInvalidRequest:
       description: "`invalid_request`: no or an unreadable If-Match where one is needed, or a body that is not the request, or over 1 MiB."
       content:
@@ -12002,6 +12009,10 @@ components:
           items: {type: string, format: uuid}
         missing:
           type: boolean
+        diagnoses:
+          type: array
+          description: A diagnoses field's diagnoses in order, the main one first (its value is empty); absent for the other types.
+          items: {$ref: "#/components/schemas/VisitDiagnosis"}
     DocumentTemplate:
       type: object
       description: >-
@@ -12011,6 +12022,10 @@ components:
       required: [id, title, language, status, typeCode, fields, translations, lastUpdated, versionId]
       properties:
         id: {type: string, format: uuid}
+        kind:
+          type: string
+          enum: [document, visit-report]
+          description: "The clinic's own document, or its visit report with fixed fields; document when absent."
         title: {type: string}
         language: {$ref: "#/components/schemas/Language"}
         status:
@@ -12066,6 +12081,112 @@ components:
         templates:
           type: array
           items: {$ref: "#/components/schemas/DocumentTemplate"}
+    VisitEncounter:
+      type: object
+      description: The encounter of a visit (FHIR Encounter), without clinical content.
+      required: [id, appointmentId, class, status, periodStart, versionId]
+      properties:
+        id: {type: string, format: uuid}
+        appointmentId: {type: string, format: uuid}
+        class:
+          type: string
+          enum: [VR, AMB]
+          description: VR for a video consultation, AMB for an in-person visit (v3-ActCode).
+        status:
+          type: string
+          enum: [in-progress, finished]
+        periodStart: {type: string, format: date-time}
+        periodEnd: {type: string, format: date-time, description: Absent while in progress.}
+        versionId: {type: integer, format: int32}
+    VisitDiagnosis:
+      type: object
+      description: >-
+        One diagnosis of a diagnoses field: an MKB-10 code, or no code (the practitioner's choice) and then a text of
+        its own; a detail (side, place, size); and whether it is only suspected (provisional). Health data.
+      properties:
+        code: {type: string, pattern: "^[A-Z][0-9]{2}(\\.[0-9A-Z])?$", description: "Absent: text is required."}
+        text: {type: string, maxLength: 500}
+        detail: {type: string, maxLength: 1000}
+        provisional: {type: boolean, description: "Suspected rather than confirmed; false when absent."}
+    SaveDraftRequest:
+      type: object
+      required: [fields]
+      properties:
+        fields:
+          type: array
+          minItems: 1
+          description: The values of the fields to save, each once; the draft's other fields keep theirs.
+          items: {$ref: "#/components/schemas/DraftValue"}
+    MKB10Chapter:
+      type: object
+      required: [number, name]
+      properties:
+        number: {type: integer, format: int32, minimum: 1, maximum: 22}
+        name: {type: string, description: The chapter's name in the source (Serbian, Latin script).}
+    MKB10Label:
+      type: object
+      required: [language, label, preferred]
+      properties:
+        language: {$ref: "#/components/schemas/TermLanguage"}
+        label: {type: string}
+        preferred: {type: boolean, description: "The source's Serbian (sr-Latn) or Latin (la) name; false for a synonym."}
+        draft: {type: boolean, description: "A synonym a doctor has not reviewed yet; false when absent."}
+    MKB10Diagnosis:
+      type: object
+      description: An MKB-10 code with its chapter and labels. A code without a Latin name in the source has none.
+      required: [code, level, chapter, labels, source]
+      properties:
+        code: {type: string}
+        level: {type: integer, format: int32, enum: [3, 4], description: The number of places.}
+        parentCode: {type: string, description: A four-place code's three-place code; absent for a three-place one.}
+        chapter: {$ref: "#/components/schemas/MKB10Chapter"}
+        labels:
+          type: array
+          items: {$ref: "#/components/schemas/MKB10Label"}
+        similarity: {type: number, format: float, description: A search's similarity, 0 to 1; absent elsewhere.}
+        source: {type: string, description: "Who publishes the list, to be named where it is shown."}
+    MKB10DiagnosisList:
+      type: object
+      required: [diagnoses]
+      properties:
+        diagnoses:
+          type: array
+          items: {$ref: "#/components/schemas/MKB10Diagnosis"}
+    MKB10Browse:
+      type: object
+      description: The chapters (no parameter), or the codes of a chapter or a parent, in the source's order.
+      properties:
+        chapters:
+          type: array
+          items: {$ref: "#/components/schemas/MKB10Chapter"}
+        diagnoses:
+          type: array
+          items: {$ref: "#/components/schemas/MKB10Diagnosis"}
+    EarlierDiagnosis:
+      type: object
+      description: A diagnosis the patient had at the clinic, from a signed document. Health data.
+      required: [recordedAt, provisional]
+      properties:
+        code: {type: string, description: "Absent for a diagnosis without a code."}
+        text: {type: string, description: The diagnosis's own text, for one without a code.}
+        diagnosis: {$ref: "#/components/schemas/MKB10Diagnosis"}
+        recordedAt: {type: string, format: date-time}
+        provisional: {type: boolean}
+    MyDiagnoses:
+      type: object
+      required: [favourites, recent, patient]
+      properties:
+        favourites:
+          type: array
+          items: {$ref: "#/components/schemas/MKB10Diagnosis"}
+        recent:
+          type: array
+          description: The codes the caller used last, most recent first.
+          items: {$ref: "#/components/schemas/MKB10Diagnosis"}
+        patient:
+          type: array
+          description: The patient's earlier diagnoses at the clinic, most recent first; empty without a patient.
+          items: {$ref: "#/components/schemas/EarlierDiagnosis"}
     SaveDocumentTemplateRequest:
       type: object
       required: [title, language, status, typeCode, fields]
@@ -12118,6 +12239,13 @@ components:
           description: >-
             The practitioner confirmed the value of a coded field (an ICD-10 diagnosis), whether it was suggested
             by the drafting or typed by them. Required for a filled coded field; ignored for the other types.
+        diagnoses:
+          type: array
+          maxItems: 30
+          description: >-
+            A diagnoses field's diagnoses in order, the main one first, with an empty value; ignored for the other
+            types. A sign needs at least one where the field is required.
+          items: {$ref: "#/components/schemas/VisitDiagnosis"}
     KeyedError:
       type: object
       required: [error, keys]

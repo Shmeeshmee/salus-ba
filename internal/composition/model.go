@@ -43,12 +43,14 @@ type Event struct {
 }
 
 // Field is one field of the draft, by its template key. A filled field has a value and the segments it came
-// from (none when the practitioner typed it); a missing one has neither.
+// from (none when the practitioner typed it); a missing one has neither. A diagnoses field holds its diagnoses in
+// order, the main one first, and an empty value.
 type Field struct {
-	Key              string   `json:"key"`
-	Value            string   `json:"value"`
-	SourceSegmentIDs []string `json:"source_segment_ids,omitempty"`
-	Missing          bool     `json:"missing"`
+	Key              string      `json:"key"`
+	Value            string      `json:"value"`
+	SourceSegmentIDs []string    `json:"source_segment_ids,omitempty"`
+	Diagnoses        []Diagnosis `json:"diagnoses,omitempty"`
+	Missing          bool        `json:"missing"`
 }
 
 // Validate checks the event is one the contract allows; the error names the first wrong field.
@@ -99,13 +101,25 @@ func (f Field) invalidField() string {
 // FieldType is what a template field holds (llm.FieldType names the same four for the model).
 type FieldType string
 
-// The field types: free text; a list, one item per line; a date, YYYY-MM-DD; a coded term, one ICD-10 code.
+// The field types: free text; a list, one item per line; a date, YYYY-MM-DD; a coded term, one ICD-10 code; the
+// diagnoses of a visit report, in Diagnoses (the main one first), its value empty.
 const (
-	FieldText  FieldType = "text"
-	FieldList  FieldType = "list"
-	FieldDate  FieldType = "date"
-	FieldCoded FieldType = "coded"
+	FieldText      FieldType = "text"
+	FieldList      FieldType = "list"
+	FieldDate      FieldType = "date"
+	FieldCoded     FieldType = "coded"
+	FieldDiagnoses FieldType = "diagnoses"
 )
+
+// Diagnosis is one diagnosis of a diagnoses field: an MKB-10 code, or no code (the practitioner's choice) and then a
+// text of its own; a detail text (side, place, size); and whether it is only suspected (Condition.verificationStatus
+// provisional rather than confirmed). Health data (GDPR Art. 9).
+type Diagnosis struct {
+	Code        string `json:"code,omitempty"` // empty: Text is required
+	Text        string `json:"text,omitempty"`
+	Detail      string `json:"detail,omitempty"`
+	Provisional bool   `json:"provisional,omitempty"`
+}
 
 // TemplateStatus is whether a template's wording has been reviewed by its clinic: a draft (as the seeded
 // examples are, placeholders for the clinic's doctor to review) or active. Both can be drafted from.
@@ -215,8 +229,8 @@ type Draft struct {
 	VersionID           int32 // meta.versionId
 }
 
-// DraftField is a field of a draft as stored in document_draft.fields: the event's field with the template
-// field's type, label, instruction and required flag as they were drafted.
+// DraftField is a field of a draft as stored in document_draft.fields: the event's field (with a diagnoses field's
+// Diagnoses) with the template field's type, label, instruction and required flag as they were drafted.
 type DraftField struct {
 	Type        FieldType `json:"type"`
 	Label       string    `json:"label"`
@@ -249,8 +263,11 @@ func (d Draft) Event() Event {
 
 // Value is a field's value as the practitioner leaves it when they sign.
 type Value struct {
-	Key   string `json:"key"`
-	Value string `json:"value"`
+	// Diagnoses are a diagnoses field's, in order, the main one first, with an empty Value; nil for the other field
+	// types, which ignore it. A pointer, so that a Value stays comparable.
+	Diagnoses *[]Diagnosis `json:"diagnoses,omitempty"`
+	Key       string       `json:"key"`
+	Value     string       `json:"value"`
 	// Confirmed is the practitioner's confirmation of a coded field's value (a diagnosis); a filled coded field
 	// without it is refused. Ignored for the other field types.
 	Confirmed bool `json:"confirmed,omitempty"`

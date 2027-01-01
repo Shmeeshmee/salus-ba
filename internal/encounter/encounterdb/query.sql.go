@@ -13,7 +13,7 @@ import (
 
 const encounterByAppointment = `-- name: EncounterByAppointment :one
 SELECT id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
-       version_id, status
+       version_id, status, class
 FROM encounter
 WHERE appointment_id = $1
 `
@@ -33,13 +33,14 @@ func (q *Queries) EncounterByAppointment(ctx context.Context, appointmentID pgty
 		&i.PractitionerRoleID,
 		&i.VersionID,
 		&i.Status,
+		&i.Class,
 	)
 	return i, err
 }
 
 const encounterByID = `-- name: EncounterByID :one
 SELECT id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
-       version_id, status
+       version_id, status, class
 FROM encounter
 WHERE id = $1
 `
@@ -59,6 +60,7 @@ func (q *Queries) EncounterByID(ctx context.Context, id pgtype.UUID) (Encounter,
 		&i.PractitionerRoleID,
 		&i.VersionID,
 		&i.Status,
+		&i.Class,
 	)
 	return i, err
 }
@@ -77,7 +79,7 @@ func (q *Queries) EncounterOrganization(ctx context.Context, id pgtype.UUID) (pg
 
 const encountersOfPatient = `-- name: EncountersOfPatient :many
 SELECT id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
-       version_id, status
+       version_id, status, class
 FROM encounter
 WHERE patient_id = $1
 ORDER BY period_start, id
@@ -107,6 +109,7 @@ func (q *Queries) EncountersOfPatient(ctx context.Context, patientID pgtype.UUID
 			&i.PractitionerRoleID,
 			&i.VersionID,
 			&i.Status,
+			&i.Class,
 		); err != nil {
 			return nil, err
 		}
@@ -123,7 +126,7 @@ UPDATE encounter
 SET status = 'finished', period_end = $1, updated_at = $1, version_id = version_id + 1
 WHERE appointment_id = $2 AND status = 'in-progress'
 RETURNING id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
-          version_id, status
+          version_id, status, class
 `
 
 type FinishEncounterParams struct {
@@ -147,13 +150,14 @@ func (q *Queries) FinishEncounter(ctx context.Context, arg FinishEncounterParams
 		&i.PractitionerRoleID,
 		&i.VersionID,
 		&i.Status,
+		&i.Class,
 	)
 	return i, err
 }
 
 const patientHistoryEncounters = `-- name: PatientHistoryEncounters :many
 SELECT id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
-       version_id, status
+       version_id, status, class
 FROM encounter
 WHERE patient_id = $1
   AND ($2::uuid IS NULL OR organization_id = $2::uuid)
@@ -208,6 +212,7 @@ func (q *Queries) PatientHistoryEncounters(ctx context.Context, arg PatientHisto
 			&i.PractitionerRoleID,
 			&i.VersionID,
 			&i.Status,
+			&i.Class,
 		); err != nil {
 			return nil, err
 		}
@@ -221,7 +226,7 @@ func (q *Queries) PatientHistoryEncounters(ctx context.Context, arg PatientHisto
 
 const searchEncounters = `-- name: SearchEncounters :many
 SELECT id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
-       version_id, status
+       version_id, status, class
 FROM encounter
 WHERE ($1::uuid IS NULL OR appointment_id = $1::uuid)
   AND ($2::uuid IS NULL OR patient_id = $2::uuid)
@@ -268,6 +273,7 @@ func (q *Queries) SearchEncounters(ctx context.Context, arg SearchEncountersPara
 			&i.PractitionerRoleID,
 			&i.VersionID,
 			&i.Status,
+			&i.Class,
 		); err != nil {
 			return nil, err
 		}
@@ -284,7 +290,7 @@ INSERT INTO encounter (appointment_id, organization_id, patient_id, practitioner
 VALUES ($1, $2, $3, $4, 'in-progress', $5, $5, $5)
 ON CONFLICT (appointment_id) DO NOTHING
 RETURNING id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
-          version_id, status
+          version_id, status, class
 `
 
 type StartEncounterParams struct {
@@ -318,6 +324,7 @@ func (q *Queries) StartEncounter(ctx context.Context, arg StartEncounterParams) 
 		&i.PractitionerRoleID,
 		&i.VersionID,
 		&i.Status,
+		&i.Class,
 	)
 	return i, err
 }
