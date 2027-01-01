@@ -81,10 +81,21 @@ func instant(t time.Time) string {
 // FHIR is the encounter as an R4 Encounter, as the FHIR API serves it (the patient's export writes it too, D7).
 func FHIR(e Encounter) any { return toFHIR(e) }
 
+// classDisplay is the v3-ActCode display of each class.
+var classDisplay = map[Class]string{ClassVirtual: "virtual", ClassAmbulatory: "ambulatory"}
+
+// classOf is e's class: VR for an encounter read before classes were stored (the column's default).
+func classOf(e Encounter) Class {
+	if e.Class == "" {
+		return ClassVirtual
+	}
+	return e.Class
+}
+
 func toFHIR(e Encounter) resource {
 	return resource{
 		ResourceType: "Encounter", ID: e.ID, Meta: fhir.NewMeta(e.VersionID, e.LastUpdated), Status: e.Status,
-		Class:   fhir.Coding{System: systemActCode, Code: "VR", Display: "virtual"},
+		Class:   fhir.Coding{System: systemActCode, Code: string(classOf(e)), Display: classDisplay[classOf(e)]},
 		Subject: fhir.Reference{Reference: "Patient/" + e.PatientID},
 		Participant: []participant{{
 			Type:       []fhir.CodeableConcept{{Coding: []fhir.Coding{{System: systemParticipationType, Code: "PPRF", Display: "primary performer"}}}},

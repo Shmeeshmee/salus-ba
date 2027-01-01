@@ -286,8 +286,8 @@ func (q *Queries) SearchEncounters(ctx context.Context, arg SearchEncountersPara
 }
 
 const startEncounter = `-- name: StartEncounter :one
-INSERT INTO encounter (appointment_id, organization_id, patient_id, practitioner_role_id, status, period_start, created_at, updated_at)
-VALUES ($1, $2, $3, $4, 'in-progress', $5, $5, $5)
+INSERT INTO encounter (appointment_id, organization_id, patient_id, practitioner_role_id, status, class, period_start, created_at, updated_at)
+VALUES ($1, $2, $3, $4, 'in-progress', $5, $6, $6, $6)
 ON CONFLICT (appointment_id) DO NOTHING
 RETURNING id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
           version_id, status, class
@@ -298,10 +298,11 @@ type StartEncounterParams struct {
 	OrganizationID     pgtype.UUID
 	PatientID          pgtype.UUID
 	PractitionerRoleID pgtype.UUID
+	Class              string
 	PeriodStart        pgtype.Timestamptz
 }
 
-// The practitioner's first join, in the clinic's scope; a concurrent start for the appointment waits for this
+// The practitioner's first join (VR) or the start of an in-person visit (AMB), in the clinic's scope; a concurrent start for the appointment waits for this
 // one's commit and then inserts nothing (no row).
 func (q *Queries) StartEncounter(ctx context.Context, arg StartEncounterParams) (Encounter, error) {
 	row := q.db.QueryRow(ctx, startEncounter,
@@ -309,6 +310,7 @@ func (q *Queries) StartEncounter(ctx context.Context, arg StartEncounterParams) 
 		arg.OrganizationID,
 		arg.PatientID,
 		arg.PractitionerRoleID,
+		arg.Class,
 		arg.PeriodStart,
 	)
 	var i Encounter
