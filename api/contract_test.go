@@ -86,7 +86,7 @@ func TestLiveEvents_MatchTheirGoTypes(t *testing.T) {
 		}},
 		"DraftField": {composition.Field{}, nil},
 		"DocumentTemplateField": {composition.TemplateField{}, map[string][]string{
-			"type": {string(composition.FieldText), string(composition.FieldList), string(composition.FieldDate), string(composition.FieldCoded)},
+			"type": {string(composition.FieldText), string(composition.FieldList), string(composition.FieldDate), string(composition.FieldCoded), string(composition.FieldDiagnoses)},
 		}},
 		"DocumentFieldTexts": {composition.FieldTexts{}, nil},
 		"DraftValue":         {composition.Value{}, nil},

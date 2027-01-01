@@ -6076,7 +6076,7 @@ export interface components {
         DocumentTemplateField: {
             key: string;
             /** @enum {string} */
-            type: "text" | "list" | "date" | "coded";
+            type: "text" | "list" | "date" | "coded" | "diagnoses";
             label: string;
             instruction?: string;
             required: boolean;
