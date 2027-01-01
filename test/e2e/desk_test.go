@@ -23,7 +23,7 @@ import (
 // at once with a service, sees the visit on the desk's day with the service's name, marks the arrival and issues the
 // receipt. The receptionist is refused a patient's questionnaire answers, documents, history and chat.
 func TestDesk_AReceptionistRegistersAWalkInBooksChecksInAndIssuesTheReceipt(t *testing.T) {
-	clinic := newBookableClinic(t)
+	clinic := newDeskClinic(t)
 	atTheClinic(t, clinic) // in-person hours, the clinic's address
 	clinic.admin.must(http.StatusOK, http.MethodPut, "/clinic/billing-details", map[string]any{
 		"legalName": "E2E synthetic clinic d.o.o.", "taxId": "4200000000001", "vatRegistered": false, "billingEmail": "billing@example.test",
@@ -47,10 +47,6 @@ func TestDesk_AReceptionistRegistersAWalkInBooksChecksInAndIssuesTheReceipt(t *t
 		t.Errorf("the walk-in's booking = %+v, want booked with the examination", visit)
 	}
 
-	sarajevo, err := time.LoadLocation("Europe/Sarajevo")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var day struct {
 		Date   string
 		Visits []struct {
@@ -59,7 +55,7 @@ func TestDesk_AReceptionistRegistersAWalkInBooksChecksInAndIssuesTheReceipt(t *t
 			Patient     struct{ FamilyName string }
 		}
 	}
-	desk.must(http.StatusOK, http.MethodGet, "/clinic/desk/today?date="+start.In(sarajevo).Format(time.DateOnly), nil, &day)
+	desk.must(http.StatusOK, http.MethodGet, "/clinic/desk/today?date="+start.In(clinic.zone).Format(time.DateOnly), nil, &day)
 	found := false
 	for _, v := range day.Visits {
 		found = found || v.Appointment.ID == visit.ID && v.ServiceName == "Placeholder examination" && v.Patient.FamilyName == "Walkinova"
@@ -84,7 +80,7 @@ func TestDesk_AReceptionistRegistersAWalkInBooksChecksInAndIssuesTheReceipt(t *t
 	if code := desk.do(http.MethodGet, "/clinic/receipts/"+issued.ID+"/pdf", nil, nil); code != http.StatusOK {
 		t.Errorf("GET the receipt's PDF as the receptionist = %d, want 200", code)
 	}
-	deskListsReceipt(t, desk, visit.ID, issued, start.In(sarajevo).Format(time.DateOnly))
+	deskListsReceipt(t, desk, visit.ID, issued, start.In(clinic.zone).Format(time.DateOnly))
 	// In the browser: the row shows the receipt with its PDF, and a second receipt is asked for first.
 	runDeskJourney(t, deskAddr, deskTOTP, "desk.spec.ts", "E2E_DESK_PATIENT=Vedrana Walkinova", fmt.Sprintf("E2E_DESK_RECEIPT=%d", issued.Number))
 

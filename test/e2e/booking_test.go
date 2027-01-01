@@ -5,6 +5,7 @@ package e2e_test
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -75,6 +76,7 @@ type bookableClinic struct {
 	practitioner     *api
 	admin            *api // the clinic's admin, on the session their enrolment opened
 	adminTOTP        *authenticator
+	zone             *time.Location
 	adminAddr        string
 	totp             *authenticator // the practitioner's, for the web app's sign-in
 	id               string
@@ -90,9 +92,32 @@ type bookableClinic struct {
 // on the sessions their enrolment opened, so the journey logs in only its patient.
 func newBookableClinic(t *testing.T) *bookableClinic {
 	t.Helper()
+	return newBookableClinicIn(t, "Europe/Sarajevo")
+}
+
+// newDeskClinic is newBookableClinic in a time zone where it is morning: a visit booked at the next free time is on
+// today's desk at whatever hour the tests run.
+func newDeskClinic(t *testing.T) *bookableClinic {
+	t.Helper()
+	return newBookableClinicIn(t, morningZone(clock.System{}.Now()))
+}
+
+// morningZone is the IANA time zone in which the time at now is between 08:00 and 09:00.
+func morningZone(now time.Time) string {
+	offset := (8-now.UTC().Hour()+36)%24 - 12 // hours ahead of UTC, -12 to 11
+	return fmt.Sprintf("Etc/GMT%+d", -offset) // the names have the opposite sign: Etc/GMT-2 is two hours ahead
+}
+
+// newBookableClinicIn is newBookableClinic in the IANA time zone zone.
+func newBookableClinicIn(t *testing.T, zone string) *bookableClinic {
+	t.Helper()
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		t.Fatal(err)
+	}
 	waitReady(t)
 	adminAddr, practitionerAddr := email(t, "admin"), email(t, "practitioner")
-	c := &bookableClinic{name: "E2E synthetic clinic " + suffix(t), adminAddr: adminAddr, practitionerAddr: practitionerAddr, practitionerName: "Bo Syntheticson"}
+	c := &bookableClinic{name: "E2E synthetic clinic " + suffix(t), adminAddr: adminAddr, practitionerAddr: practitionerAddr, practitionerName: "Bo Syntheticson", zone: loc}
 	c.id = field(t, salusctl(t, "create-clinic", "-name", c.name, "-admin-email", adminAddr), "organization")
 	admin, adminTOTP := enrolFromInvite(t, adminAddr)
 	c.admin, c.adminTOTP = admin, adminTOTP
@@ -101,9 +126,10 @@ func newBookableClinic(t *testing.T) *bookableClinic {
 	admin.must(http.StatusOK, http.MethodGet, "/fhir/R4/Organization/"+c.id, nil, &org)
 	meta, _ := org["meta"].(map[string]any)
 	version, _ := meta["versionId"].(string)
-	org["extension"] = []map[string]any{{
-		"url": "https://salus.invalid/fhir/StructureDefinition/organization-listed", "valueBoolean": true,
-	}}
+	org["extension"] = []map[string]any{
+		{"url": "https://salus.invalid/fhir/StructureDefinition/organization-listed", "valueBoolean": true},
+		{"url": "https://salus.invalid/fhir/StructureDefinition/organization-timezone", "valueCode": zone},
+	}
 	admin.mustWith(http.Header{"If-Match": {`W/"` + version + `"`}}, http.StatusOK, http.MethodPut, "/fhir/R4/Organization/"+c.id, org, nil)
 
 	admin.must(http.StatusCreated, http.MethodPost, "/invites", map[string]string{

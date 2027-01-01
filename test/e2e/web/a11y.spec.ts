@@ -22,7 +22,6 @@ const cancelIn = (name: string) => async (d: Locator) => {
 
 const deskDialogs = async (page: Page, where: string, touch: boolean) => {
   const checks = { tab: !touch, touch }
-  if (process.env.E2E_A11Y_DESK_ROWS !== 'yes') return
   const patient = required('E2E_A11Y_DESK_PATIENT')
   await dialog(page, `${where}, walk-in`, button(page, 'Walk-in'), named(page, 'Walk-in'), undefined, checks)
   await dialog(page, `${where}, patients`, button(page, 'Patients'), named(page, 'Patients'), undefined, checks)

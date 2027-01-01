@@ -17,7 +17,7 @@ import (
 // and another clinic are refused. The web journey (desk-rights.spec.ts, WAVE5 FX) then finds the withdrawn patient from
 // the desk's patient search, opens the move of another patient's visit, and walks the clinic settings' navigation.
 func TestDesk_TheClinicActsOnTheRightsOfAPatientItRegistered(t *testing.T) {
-	clinic := newBookableClinic(t)
+	clinic := newDeskClinic(t)
 	atTheClinic(t, clinic)
 	deskAddr := email(t, "reception")
 	clinic.admin.must(http.StatusCreated, http.MethodPost, "/invites", map[string]string{"email": deskAddr, "role": "reception"}, nil)
@@ -54,12 +54,11 @@ func TestDesk_TheClinicActsOnTheRightsOfAPatientItRegistered(t *testing.T) {
 	if code := desk.do(http.MethodPost, "/clinic/patients/"+reg.ID+"/consent-withdrawal", nil, nil); code != http.StatusConflict {
 		t.Errorf("a second withdrawal = %d, want 409", code)
 	}
-	sarajevo := sarajevoZone(t)
 	eventually(t, "the visit ahead is cancelled after the withdrawal", func() bool {
 		var day struct {
 			Visits []struct{ Appointment struct{ ID string } }
 		}
-		desk.must(http.StatusOK, http.MethodGet, "/clinic/desk/today?date="+start.In(sarajevo).Format(time.DateOnly), nil, &day)
+		desk.must(http.StatusOK, http.MethodGet, "/clinic/desk/today?date="+start.In(clinic.zone).Format(time.DateOnly), nil, &day)
 		for _, v := range day.Visits {
 			if v.Appointment.ID == visit.ID {
 				return false

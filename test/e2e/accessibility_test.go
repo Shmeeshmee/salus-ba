@@ -21,7 +21,7 @@ import (
 // keyboard (every control reached by Tab in order, its focus visible, the focus back on the opener when a dialog
 // closes), touch targets of at least 44 px on a touch screen, and errors announced.
 func TestAccessibility_EveryStaffScreenAndDialog(t *testing.T) {
-	clinic := newBookableClinic(t)
+	clinic := newDeskClinic(t)
 	atTheClinic(t, clinic)
 	clinic.admin.must(http.StatusOK, http.MethodPut, "/clinic/billing-details", map[string]any{
 		"legalName": "E2E synthetic clinic d.o.o.", "taxId": "4200000000001", "vatRegistered": false, "billingEmail": "billing@example.test",
@@ -50,7 +50,7 @@ func TestAccessibility_EveryStaffScreenAndDialog(t *testing.T) {
 		"givenName": "Tarik", "familyName": "Tastaturov", "birthDate": "1980-01-02", "consentGivenInPerson": true,
 	}, &booked)
 	var visit struct{ ID string }
-	first, start := deskFreeTime(t, desk, clinic)
+	first, _ := deskFreeTime(t, desk, clinic)
 	desk.must(http.StatusCreated, http.MethodPost, "/clinic/appointments", map[string]string{"patientId": walkIn.ID, "slotId": first, "serviceId": exam.ID}, &visit)
 	second, _ := deskFreeTime(t, desk, clinic)
 	desk.must(http.StatusCreated, http.MethodPost, "/clinic/appointments", map[string]string{"patientId": booked.ID, "slotId": second, "serviceId": exam.ID}, nil)
@@ -73,14 +73,6 @@ func TestAccessibility_EveryStaffScreenAndDialog(t *testing.T) {
 	openChat(t, p.api, clinic.id, publicRole(t, clinic.id))
 
 	env := []string{"E2E_A11Y_VISIT=" + appVisit.ID, "E2E_A11Y_PATIENT=" + p.name, "E2E_A11Y_DESK_PATIENT=Vesna Pristupna"}
-	// The desk shows today's visits: after the day's last free time (23:30 in Sarajevo) the visits are tomorrow's, and the
-	// rows' own dialogs (move, receipt) are checked on the visit page and the receipts page only.
-	sarajevo := sarajevoZone(t)
-	if start.In(sarajevo).Format(time.DateOnly) == (clock.System{}).Now().In(sarajevo).Format(time.DateOnly) {
-		env = append(env, "E2E_A11Y_DESK_ROWS=yes")
-	} else {
-		t.Log("the desk's visits are tomorrow's: its rows' dialogs are not checked in this run")
-	}
 	t.Run("admin", func(t *testing.T) {
 		runA11yJourney(t, clinic.adminAddr, clinic.adminTOTP, append(env, "E2E_A11Y_ROLE=admin")...)
 	})
