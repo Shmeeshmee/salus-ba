@@ -442,6 +442,8 @@ class ApiClient {
           return DraftValue.fromJson(value);
         case 'Drafts':
           return Drafts.fromJson(value);
+        case 'EarlierDiagnosis':
+          return EarlierDiagnosis.fromJson(value);
         case 'EditDiagnosisGroupNameRequest':
           return EditDiagnosisGroupNameRequest.fromJson(value);
         case 'EditMessageRequest':
@@ -504,6 +506,16 @@ class ApiClient {
           return LoginRequest.fromJson(value);
         case 'LoginResponse':
           return LoginResponse.fromJson(value);
+        case 'MKB10Browse':
+          return MKB10Browse.fromJson(value);
+        case 'MKB10Chapter':
+          return MKB10Chapter.fromJson(value);
+        case 'MKB10Diagnosis':
+          return MKB10Diagnosis.fromJson(value);
+        case 'MKB10DiagnosisList':
+          return MKB10DiagnosisList.fromJson(value);
+        case 'MKB10Label':
+          return MKB10Label.fromJson(value);
         case 'MedicationStatementInput':
           return MedicationStatementInput.fromJson(value);
         case 'MedicationStatus':
@@ -514,6 +526,8 @@ class ApiClient {
           return MessageRevision.fromJson(value);
         case 'MessageRevisions':
           return MessageRevisions.fromJson(value);
+        case 'MyDiagnoses':
+          return MyDiagnoses.fromJson(value);
         case 'NewWaitlistEntry':
           return NewWaitlistEntry.fromJson(value);
         case 'NewWebhook':
@@ -644,6 +658,8 @@ class ApiClient {
           return SaveDiagnosticReportRequest.fromJson(value);
         case 'SaveDocumentTemplateRequest':
           return SaveDocumentTemplateRequest.fromJson(value);
+        case 'SaveDraftRequest':
+          return SaveDraftRequest.fromJson(value);
         case 'SaveLocationRequest':
           return SaveLocationRequest.fromJson(value);
         case 'SavePatientRequest':
@@ -776,6 +792,10 @@ class ApiClient {
           return VerifyRequest.fromJson(value);
         case 'VerifySignupRequest':
           return VerifySignupRequest.fromJson(value);
+        case 'VisitDiagnosis':
+          return VisitDiagnosis.fromJson(value);
+        case 'VisitEncounter':
+          return VisitEncounter.fromJson(value);
         case 'VisitMode':
           return VisitModeTypeTransformer().decode(value);
         case 'WaitlistEntry':

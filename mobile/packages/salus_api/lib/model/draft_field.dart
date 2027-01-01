@@ -17,6 +17,7 @@ class DraftField {
     required this.value,
     this.sourceSegmentIds = const [],
     required this.missing,
+    this.diagnoses = const [],
   });
 
   String key;
@@ -27,6 +28,9 @@ class DraftField {
 
   bool missing;
 
+  /// A diagnoses field's diagnoses in order, the main one first (its value is empty); absent for the other types.
+  List<VisitDiagnosis> diagnoses;
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -34,7 +38,8 @@ class DraftField {
           other.key == key &&
           other.value == value &&
           _deepEquality.equals(other.sourceSegmentIds, sourceSegmentIds) &&
-          other.missing == missing;
+          other.missing == missing &&
+          _deepEquality.equals(other.diagnoses, diagnoses);
 
   @override
   int get hashCode =>
@@ -42,11 +47,12 @@ class DraftField {
       (key.hashCode) +
       (value.hashCode) +
       (sourceSegmentIds.hashCode) +
-      (missing.hashCode);
+      (missing.hashCode) +
+      (diagnoses.hashCode);
 
   @override
   String toString() =>
-      'DraftField[key=$key, value=$value, sourceSegmentIds=$sourceSegmentIds, missing=$missing]';
+      'DraftField[key=$key, value=$value, sourceSegmentIds=$sourceSegmentIds, missing=$missing, diagnoses=$diagnoses]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
@@ -54,6 +60,7 @@ class DraftField {
     json[r'value'] = this.value;
     json[r'source_segment_ids'] = this.sourceSegmentIds;
     json[r'missing'] = this.missing;
+    json[r'diagnoses'] = this.diagnoses;
     return json;
   }
 
@@ -92,6 +99,7 @@ class DraftField {
                 .toList(growable: false)
             : const [],
         missing: mapValueOfType<bool>(json, r'missing')!,
+        diagnoses: VisitDiagnosis.listFromJson(json[r'diagnoses']),
       );
     }
     return null;

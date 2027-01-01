@@ -43,12 +43,14 @@ type Event struct {
 }
 
 // Field is one field of the draft, by its template key. A filled field has a value and the segments it came
-// from (none when the practitioner typed it); a missing one has neither.
+// from (none when the practitioner typed it); a missing one has neither. A diagnoses field holds its diagnoses in
+// order, the main one first, and an empty value.
 type Field struct {
-	Key              string   `json:"key"`
-	Value            string   `json:"value"`
-	SourceSegmentIDs []string `json:"source_segment_ids,omitempty"`
-	Missing          bool     `json:"missing"`
+	Key              string      `json:"key"`
+	Value            string      `json:"value"`
+	SourceSegmentIDs []string    `json:"source_segment_ids,omitempty"`
+	Diagnoses        []Diagnosis `json:"diagnoses,omitempty"`
+	Missing          bool        `json:"missing"`
 }
 
 // Validate checks the event is one the contract allows; the error names the first wrong field.
@@ -227,14 +229,12 @@ type Draft struct {
 	VersionID           int32 // meta.versionId
 }
 
-// DraftField is a field of a draft as stored in document_draft.fields: the event's field with the template
-// field's type, label, instruction and required flag as they were drafted. A diagnoses field holds its diagnoses in
-// order, the main one first.
+// DraftField is a field of a draft as stored in document_draft.fields: the event's field (with a diagnoses field's
+// Diagnoses) with the template field's type, label, instruction and required flag as they were drafted.
 type DraftField struct {
-	Type        FieldType   `json:"type"`
-	Label       string      `json:"label"`
-	Instruction string      `json:"instruction,omitempty"`
-	Diagnoses   []Diagnosis `json:"diagnoses,omitempty"`
+	Type        FieldType `json:"type"`
+	Label       string    `json:"label"`
+	Instruction string    `json:"instruction,omitempty"`
 	Field
 	Required bool `json:"required"`
 }
@@ -263,8 +263,11 @@ func (d Draft) Event() Event {
 
 // Value is a field's value as the practitioner leaves it when they sign.
 type Value struct {
-	Key   string `json:"key"`
-	Value string `json:"value"`
+	// Diagnoses are a diagnoses field's, in order, the main one first, with an empty Value; nil for the other field
+	// types, which ignore it. A pointer, so that a Value stays comparable.
+	Diagnoses *[]Diagnosis `json:"diagnoses,omitempty"`
+	Key       string       `json:"key"`
+	Value     string       `json:"value"`
 	// Confirmed is the practitioner's confirmation of a coded field's value (a diagnosis); a filled coded field
 	// without it is refused. Ignored for the other field types.
 	Confirmed bool `json:"confirmed,omitempty"`

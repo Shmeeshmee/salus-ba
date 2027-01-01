@@ -16,6 +16,7 @@ class DraftValue {
     required this.key,
     required this.value,
     this.confirmed,
+    this.diagnoses = const [],
   });
 
   String key;
@@ -31,24 +32,29 @@ class DraftValue {
   ///
   bool? confirmed;
 
+  /// A diagnoses field's diagnoses in order, the main one first, with an empty value; ignored for the other types. A sign needs at least one where the field is required.
+  List<VisitDiagnosis> diagnoses;
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is DraftValue &&
           other.key == key &&
           other.value == value &&
-          other.confirmed == confirmed;
+          other.confirmed == confirmed &&
+          _deepEquality.equals(other.diagnoses, diagnoses);
 
   @override
   int get hashCode =>
       // ignore: unnecessary_parenthesis
       (key.hashCode) +
       (value.hashCode) +
-      (confirmed == null ? 0 : confirmed!.hashCode);
+      (confirmed == null ? 0 : confirmed!.hashCode) +
+      (diagnoses.hashCode);
 
   @override
   String toString() =>
-      'DraftValue[key=$key, value=$value, confirmed=$confirmed]';
+      'DraftValue[key=$key, value=$value, confirmed=$confirmed, diagnoses=$diagnoses]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
@@ -59,6 +65,7 @@ class DraftValue {
     } else {
       json[r'confirmed'] = null;
     }
+    json[r'diagnoses'] = this.diagnoses;
     return json;
   }
 
@@ -88,6 +95,7 @@ class DraftValue {
         key: mapValueOfType<String>(json, r'key')!,
         value: mapValueOfType<String>(json, r'value')!,
         confirmed: mapValueOfType<bool>(json, r'confirmed'),
+        diagnoses: VisitDiagnosis.listFromJson(json[r'diagnoses']),
       );
     }
     return null;

@@ -6047,11 +6047,18 @@ export interface components {
             value: string;
             source_segment_ids?: string[];
             missing: boolean;
+            /** @description A diagnoses field's diagnoses in order, the main one first (its value is empty); absent for the other types. */
+            diagnoses?: components["schemas"]["VisitDiagnosis"][];
         };
         /** @description A clinic's document template (no personal data): its fields in its original language, and its translations. `status` draft marks wording the clinic has not reviewed yet (the seeded examples are placeholders); both statuses can be drafted from. */
         DocumentTemplate: {
             /** Format: uuid */
             id: string;
+            /**
+             * @description The clinic's own document, or its visit report with fixed fields; document when absent.
+             * @enum {string}
+             */
+            kind?: "document" | "visit-report";
             title: string;
             language: components["schemas"]["Language"];
             /** @enum {string} */
@@ -6089,6 +6096,103 @@ export interface components {
         DocumentTemplates: {
             templates: components["schemas"]["DocumentTemplate"][];
         };
+        /** @description The encounter of a visit (FHIR Encounter), without clinical content. */
+        VisitEncounter: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            appointmentId: string;
+            /**
+             * @description VR for a video consultation, AMB for an in-person visit (v3-ActCode).
+             * @enum {string}
+             */
+            class: "VR" | "AMB";
+            /** @enum {string} */
+            status: "in-progress" | "finished";
+            /** Format: date-time */
+            periodStart: string;
+            /**
+             * Format: date-time
+             * @description Absent while in progress.
+             */
+            periodEnd?: string;
+            /** Format: int32 */
+            versionId: number;
+        };
+        /** @description One diagnosis of a diagnoses field: an MKB-10 code, or no code (the practitioner's choice) and then a text of its own; a detail (side, place, size); and whether it is only suspected (provisional). Health data. */
+        VisitDiagnosis: {
+            /** @description Absent: text is required. */
+            code?: string;
+            text?: string;
+            detail?: string;
+            /** @description Suspected rather than confirmed; false when absent. */
+            provisional?: boolean;
+        };
+        SaveDraftRequest: {
+            /** @description The values of the fields to save, each once; the draft's other fields keep theirs. */
+            fields: components["schemas"]["DraftValue"][];
+        };
+        MKB10Chapter: {
+            /** Format: int32 */
+            number: number;
+            /** @description The chapter's name in the source (Serbian */
+            name: string;
+        };
+        MKB10Label: {
+            language: components["schemas"]["TermLanguage"];
+            label: string;
+            /** @description The source's Serbian (sr-Latn) or Latin (la) name; false for a synonym. */
+            preferred: boolean;
+            /** @description A synonym a doctor has not reviewed yet; false when absent. */
+            draft?: boolean;
+        };
+        /** @description An MKB-10 code with its chapter and labels. A code without a Latin name in the source has none. */
+        MKB10Diagnosis: {
+            code: string;
+            /**
+             * Format: int32
+             * @description The number of places.
+             * @enum {integer}
+             */
+            level: 3 | 4;
+            /** @description A four-place code's three-place code; absent for a three-place one. */
+            parentCode?: string;
+            chapter: components["schemas"]["MKB10Chapter"];
+            labels: components["schemas"]["MKB10Label"][];
+            /**
+             * Format: float
+             * @description A search's similarity
+             */
+            similarity?: number;
+            /** @description Who publishes the list, to be named where it is shown. */
+            source: string;
+        };
+        MKB10DiagnosisList: {
+            diagnoses: components["schemas"]["MKB10Diagnosis"][];
+        };
+        /** @description The chapters (no parameter), or the codes of a chapter or a parent, in the source's order. */
+        MKB10Browse: {
+            chapters?: components["schemas"]["MKB10Chapter"][];
+            diagnoses?: components["schemas"]["MKB10Diagnosis"][];
+        };
+        /** @description A diagnosis the patient had at the clinic, from a signed document. Health data. */
+        EarlierDiagnosis: {
+            /** @description Absent for a diagnosis without a code. */
+            code?: string;
+            /** @description The diagnosis's own text */
+            text?: string;
+            diagnosis?: components["schemas"]["MKB10Diagnosis"];
+            /** Format: date-time */
+            recordedAt: string;
+            provisional: boolean;
+        };
+        MyDiagnoses: {
+            favourites: components["schemas"]["MKB10Diagnosis"][];
+            /** @description The codes the caller used last, most recent first. */
+            recent: components["schemas"]["MKB10Diagnosis"][];
+            /** @description The patient's earlier diagnoses at the clinic, most recent first; empty without a patient. */
+            patient: components["schemas"]["EarlierDiagnosis"][];
+        };
         SaveDocumentTemplateRequest: {
             title: string;
             language: components["schemas"]["Language"];
@@ -6116,6 +6220,8 @@ export interface components {
             value: string;
             /** @description The practitioner confirmed the value of a coded field (an ICD-10 diagnosis), whether it was suggested by the drafting or typed by them. Required for a filled coded field; ignored for the other types. */
             confirmed?: boolean;
+            /** @description A diagnoses field's diagnoses in order, the main one first, with an empty value; ignored for the other types. A sign needs at least one where the field is required. */
+            diagnoses?: components["schemas"]["VisitDiagnosis"][];
         };
         KeyedError: {
             error: string;
@@ -7134,6 +7240,16 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["DraftEvent"];
+            };
+        };
+        /** @description The visit's encounter; its ETag is its version. */
+        VisitEncounter: {
+            headers: {
+                ETag?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["VisitEncounter"];
             };
         };
         /** @description `invalid_request`: no or an unreadable If-Match where one is needed, or a body that is not the request, or over 1 MiB. */
