@@ -342,8 +342,6 @@ class ApiClient {
           return ConsentKindTypeTransformer().decode(value);
         case 'ConsentList':
           return ConsentList.fromJson(value);
-        case 'ConsultCommand':
-          return ConsultCommand.fromJson(value);
         case 'ConsultFrame':
           return ConsultFrame.fromJson(value);
         case 'ConsultMessage':
