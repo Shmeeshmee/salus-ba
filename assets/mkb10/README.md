@@ -8,6 +8,7 @@ with a Latin name. It is reference data and holds nothing about patients. Nothin
 - Publisher: Institut za javno zdravlje Srbije "Dr Milan Jovanović Batut", MKB-10 edition 2010, file
   `MKB102010Knjiga1errata2017.xls`, sheet "MKB10 2010".
 - Published as open data: https://data.gov.rs/sr/datasets/medjunarodna-klasifikatsija-bolesti-mkb-10/
+- Downloaded: 2027-01-01.
 - Terms: https://data.gov.rs/sr/terms/ (reuse for commercial purposes and adaptation allowed, the source must be named).
 - Before production: Batut's written confirmation for a commercial product in Bosnia and Herzegovina, and whether WHO
   also has to agree. The decision to use the titles is ADR 0017.
