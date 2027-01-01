@@ -4,6 +4,8 @@ Status: accepted, 2026-11-12 (docs/plans/analytics.md, epic SAL-18). The platfor
 `ANALYTICS_PLATFORM_ENABLED`, off by default, until the owner confirms the answers to the plan's legal questions
 L1 to L8; a clinic may opt out of the platform figures and then loses the platform view.
 
+"ICD-10 source" below is superseded by ADR 0017 (2027-01-01) where it rules out titles; the rest stands.
+
 ## Context
 
 SAL-18 asks for two analytics views: a clinic's own statistics (SAL-20) and platform-wide trends by region with
