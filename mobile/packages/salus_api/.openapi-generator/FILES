@@ -104,7 +104,6 @@ lib/model/confirm_request.dart
 lib/model/consent.dart
 lib/model/consent_kind.dart
 lib/model/consent_list.dart
-lib/model/consult_command.dart
 lib/model/consult_frame.dart
 lib/model/consult_message.dart
 lib/model/consultation_join.dart
