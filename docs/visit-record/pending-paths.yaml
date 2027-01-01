@@ -1,0 +1,377 @@
+# The nine routes of the visit-record plan (INTERFACES.md §4) that are not in api/openapi.yaml yet: the role matrix in
+# internal/api needs every route of the contract served and classified. 1.1, 1.2 and 1.8 build them in a registration
+# function that is not mounted; 2.1 mounts them, moves these paths into api/openapi.yaml (the $refs are its
+# components), runs make gen-clients, classifies them in the role matrix, and deletes this file and
+# web/src/api/pending.ts.
+paths:
+  /clinic/appointments/{id}/visit:
+    post:
+      operationId: startVisit
+      x-salus-package: vrec-1.1
+      summary: Start an in-person visit
+      description: >-
+        Starts the in-person visit of the appointment once the patient has arrived: an Encounter of class AMB, its
+        subject and participant the appointment's. Repeating it returns the same encounter. A video visit starts when
+        its practitioner joins the call, not here. For the appointment's practitioner with the patient's active care
+        consent. Built in package 1.1 of plan visit-record. Audited, also when refused.
+      tags: [appointments]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AppointmentID"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          $ref: "#/components/responses/VisitEncounter"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: "`consent_required`: the patient has no active care consent with the clinic; `forbidden`: anyone but the appointment's practitioner."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: "`not_found`: no such appointment the caller may see."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: >-
+            `not_in_person`: a video visit; `not_arrived`: the patient has not arrived yet; `appointment_closed`: the
+            appointment is cancelled, a no-show or fulfilled without an encounter.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /clinic/appointments/{id}/visit/finish:
+    post:
+      operationId: finishVisit
+      x-salus-package: vrec-1.1
+      summary: Finish an in-person visit
+      description: >-
+        Finishes the in-person visit's encounter and marks the appointment fulfilled. Repeating it returns the
+        finished encounter. For the appointment's practitioner. Built in package 1.1 of plan visit-record. Audited,
+        also when refused.
+      tags: [appointments]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AppointmentID"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          $ref: "#/components/responses/VisitEncounter"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: "`forbidden`: anyone but the appointment's practitioner."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: "`not_found`: no such appointment the caller may see."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: "`not_in_person`: a video visit; `not_started`: the visit has not been started."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /encounters/{id}/visit-report:
+    parameters:
+      - $ref: "#/components/parameters/EncounterID"
+    post:
+      operationId: openVisitReport
+      x-salus-package: vrec-1.2
+      summary: Open the visit report
+      description: >-
+        Opens the blank visit report of the encounter from the clinic's visit report template (created with the
+        clinic's first report), or returns the open one. Its fields are fixed: anamnesis, status, tests, diagnoses,
+        therapy, follow_up, note. Works for in-person and video visits, with the care consent only (no transcript is
+        read). For the encounter's practitioner with the patient's active consent. Built in package 1.2 of plan
+        visit-record. Audited, also when refused.
+      tags: [documents]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          $ref: "#/components/responses/Draft"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/DocumentRecordForbidden"
+        "404":
+          description: "`not_found`: no such encounter the caller may see."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /drafts/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The draft's id (FHIR Composition.id).
+        schema: {type: string, format: uuid}
+    patch:
+      operationId: saveDraft
+      x-salus-package: vrec-1.2
+      summary: Save a draft while typing
+      description: >-
+        Saves the values of the fields given, as the draft was read (If-Match); the others keep theirs. A typed value
+        has no sources; an empty one is missing. A diagnoses field takes its diagnoses in order, the main one first,
+        each with a code or, without one, a text of its own. Answers with the draft as its next version. Nothing is
+        checked for completeness until the sign. For the encounter's practitioner with the patient's active consent.
+        Built in package 1.2 of plan visit-record. Audited, also when refused.
+      tags: [documents]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SaveDraftRequest"}
+      responses:
+        "200":
+          $ref: "#/components/responses/Draft"
+        "400":
+          $ref: "#/components/responses/DocumentInvalidRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/DocumentRecordForbidden"
+        "404":
+          description: "`not_found`: no such draft the caller may see."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: "`not_preliminary`: the draft is already signed or discarded; a signed report never changes."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "412":
+          description: "`version_mismatch`: the draft changed since it was read."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "422":
+          description: >-
+            `invalid_values`: a value of no field, a field given twice, a value not of its field's type, or a diagnosis
+            with neither a code of the list nor a text. `keys` names the fields.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyedError"}
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /terminology/diagnoses:
+    get:
+      operationId: searchDiagnoses
+      x-salus-package: vrec-1.8
+      summary: Search the MKB-10 list
+      description: >-
+        One box for a code, a Latin name, a local name or a synonym, case and accents aside and tolerant of spelling
+        mistakes: matches ranked by similarity, best first, weak ones dropped. Each hit carries its chapter and its
+        labels. The list is Batut's open data (`source`). For staff. Not audited: it reads no patient data. The
+        search text is never logged or stored, and no error repeats it. Built in package 1.8 of plan visit-record.
+      tags: [terminology]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: The search text, 1 to 100 characters.
+          schema: {type: string, minLength: 1, maxLength: 100}
+        - name: limit
+          in: query
+          required: false
+          description: How many codes at most.
+          schema: {type: integer, format: int32, minimum: 1, maximum: 50, default: 20}
+        - name: chapter
+          in: query
+          required: false
+          description: Only codes of this chapter; any when absent.
+          schema: {type: integer, format: int32, minimum: 1, maximum: 22}
+      responses:
+        "200":
+          description: The matching codes, best first; an empty list when none match.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MKB10DiagnosisList"}
+        "400":
+          description: "`invalid_request`: q missing, blank or longer than 100 characters, or an unknown limit or chapter."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: "`forbidden`: a patient."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /terminology/diagnoses/browse:
+    get:
+      operationId: browseDiagnoses
+      x-salus-package: vrec-1.8
+      summary: Browse the MKB-10 list
+      description: >-
+        Without parameters the 22 chapters; with `chapter` its three-place codes; with `parent` a three-place code's
+        four-place codes; each in the source's order. For staff. Not audited: it reads no patient data. Built in
+        package 1.8 of plan visit-record.
+      tags: [terminology]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: chapter
+          in: query
+          required: false
+          schema: {type: integer, format: int32, minimum: 1, maximum: 22}
+        - name: parent
+          in: query
+          required: false
+          description: A three-place code, e.g. L72.
+          schema: {type: string, pattern: "^[A-Z][0-9]{2}$"}
+      responses:
+        "200":
+          description: The chapters, or the codes asked for.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MKB10Browse"}
+        "400":
+          description: "`invalid_request`: both chapter and parent, or an unknown chapter or code."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: "`forbidden`: a patient."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /me/diagnoses:
+    get:
+      operationId: getMyDiagnoses
+      x-salus-package: vrec-1.8
+      summary: The practitioner's diagnoses before anything is typed
+      description: >-
+        The caller's favourite codes, the codes they recently used in their signed documents, and, with `patient` a
+        patient they may see, that patient's earlier diagnoses at the clinic. For practitioners. Audited when a
+        patient is given, also when refused. Built in package 1.8 of plan visit-record.
+      tags: [terminology]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: patient
+          in: query
+          required: false
+          description: The patient's id (FHIR Patient.id).
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The lists.
+          headers:
+            Cache-Control: {schema: {type: string, const: no-store}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MyDiagnoses"}
+        "400":
+          description: "`invalid_request`: a patient that is not an id."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: "`forbidden`: not a practitioner; `consent_required`: the patient has no active care consent with the clinic."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: "`not_found`: no such patient the caller may see."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /me/diagnoses/favourites/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        description: An MKB-10 code, e.g. L72.0.
+        schema: {type: string, pattern: "^[A-Z][0-9]{2}(\\.[0-9A-Z])?$"}
+    put:
+      operationId: addFavouriteDiagnosis
+      x-salus-package: vrec-1.8
+      summary: Add a favourite diagnosis
+      description: Adds the code to the caller's favourites; adding one already there changes nothing. For practitioners. Built in package 1.8 of plan visit-record.
+      tags: [terminology]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "204":
+          description: The code is a favourite.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: "`forbidden`: not a practitioner."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: "`not_found`: no such code in the list."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      operationId: removeFavouriteDiagnosis
+      x-salus-package: vrec-1.8
+      summary: Remove a favourite diagnosis
+      description: Removes the code from the caller's favourites; removing one not there changes nothing. For practitioners. Built in package 1.8 of plan visit-record.
+      tags: [terminology]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "204":
+          description: The code is not a favourite.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: "`forbidden`: not a practitioner."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500":
+          $ref: "#/components/responses/InternalError"
