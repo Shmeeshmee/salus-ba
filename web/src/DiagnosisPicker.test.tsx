@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { newPendingApiClient } from './api/pending'
+import { newApiClient } from './api/client'
 import { DiagnosisPicker } from './DiagnosisPicker'
 import { highlight, nearer, type Code, type Diagnosis } from './diagnosis'
 import { renderInLanguage } from './i18n/renderInLanguage'
@@ -45,7 +45,7 @@ function routes(extra: Record<string, Route> = {}): Record<string, Route> {
 function renderPicker(opts: { value?: Diagnosis[]; max?: number; routes?: Record<string, Route> } = {}) {
   const fake = fakeFetch(opts.routes ?? routes())
   const changes: Diagnosis[][] = []
-  const api = newPendingApiClient(fake.fetch)
+  const api = newApiClient(fake.fetch)
   function Harness() {
     const [value, setValue] = useState<Diagnosis[]>(opts.value ?? [])
     const onChange = (d: Diagnosis[]) => {

@@ -454,6 +454,189 @@ class DocumentsApi {
     return null;
   }
 
+  /// Open the visit report
+  ///
+  /// Opens the blank visit report of the encounter from the clinic's visit report template (created with the clinic's first report), or returns the open one. Its fields are fixed: anamnesis, status, tests, diagnoses, therapy, follow_up, note. Works for in-person and video visits, with the care consent only (no transcript is read). For the encounter's practitioner with the patient's active consent. Built in package 1.2 of plan visit-record. Audited, also when refused.
+  ///
+  /// Note: This method returns the HTTP [Response].
+  ///
+  /// Parameters:
+  ///
+  /// * [String] id (required):
+  ///   The encounter's id (FHIR Encounter.id).
+  ///
+  /// * [String] xSalusCSRF:
+  ///   Sent as `1` by the web app on every write. Required with the session cookie on POST, PUT, PATCH and DELETE (403 `csrf` without it). On the login steps it asks for the session in the cookie instead of the body.
+  Future<Response> openVisitReportWithHttpInfo(
+    String id, {
+    String? xSalusCSRF,
+    Future<void>? abortTrigger,
+  }) async {
+    // ignore: prefer_const_declarations
+    final path = r'/encounters/{id}/visit-report'.replaceAll('{id}', id);
+
+    // ignore: prefer_final_locals
+    Object? postBody;
+
+    final queryParams = <QueryParam>[];
+    final headerParams = <String, String>{};
+    final formParams = <String, String>{};
+
+    if (xSalusCSRF != null) {
+      headerParams[r'X-Salus-CSRF'] = parameterToString(xSalusCSRF);
+    }
+
+    const contentTypes = <String>[];
+
+    return apiClient.invokeAPI(
+      path,
+      'POST',
+      queryParams,
+      postBody,
+      headerParams,
+      formParams,
+      contentTypes.isEmpty ? null : contentTypes.first,
+      abortTrigger: abortTrigger,
+    );
+  }
+
+  /// Open the visit report
+  ///
+  /// Opens the blank visit report of the encounter from the clinic's visit report template (created with the clinic's first report), or returns the open one. Its fields are fixed: anamnesis, status, tests, diagnoses, therapy, follow_up, note. Works for in-person and video visits, with the care consent only (no transcript is read). For the encounter's practitioner with the patient's active consent. Built in package 1.2 of plan visit-record. Audited, also when refused.
+  ///
+  /// Parameters:
+  ///
+  /// * [String] id (required):
+  ///   The encounter's id (FHIR Encounter.id).
+  ///
+  /// * [String] xSalusCSRF:
+  ///   Sent as `1` by the web app on every write. Required with the session cookie on POST, PUT, PATCH and DELETE (403 `csrf` without it). On the login steps it asks for the session in the cookie instead of the body.
+  Future<DraftEvent?> openVisitReport(
+    String id, {
+    String? xSalusCSRF,
+    Future<void>? abortTrigger,
+  }) async {
+    final response = await openVisitReportWithHttpInfo(
+      id,
+      xSalusCSRF: xSalusCSRF,
+      abortTrigger: abortTrigger,
+    );
+    if (response.statusCode >= HttpStatus.badRequest) {
+      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
+    }
+    // When a remote server returns no body with a status of 204, we shall not decode it.
+    // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
+    // FormatException when trying to decode an empty string.
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'DraftEvent',
+      ) as DraftEvent;
+    }
+    return null;
+  }
+
+  /// Save a draft while typing
+  ///
+  /// Saves the values of the fields given, as the draft was read (If-Match); the others keep theirs. A typed value has no sources; an empty one is missing. A diagnoses field takes its diagnoses in order, the main one first, each with a code or, without one, a text of its own. Answers with the draft as its next version. Nothing is checked for completeness until the sign. For the encounter's practitioner with the patient's active consent. Built in package 1.2 of plan visit-record. Audited, also when refused.
+  ///
+  /// Note: This method returns the HTTP [Response].
+  ///
+  /// Parameters:
+  ///
+  /// * [String] ifMatch (required):
+  ///   The version read, as a weak ETag, `W/\"<versionId>\"`.
+  ///
+  /// * [String] id (required):
+  ///   The draft's id (FHIR Composition.id).
+  ///
+  /// * [SaveDraftRequest] saveDraftRequest (required):
+  ///
+  /// * [String] xSalusCSRF:
+  ///   Sent as `1` by the web app on every write. Required with the session cookie on POST, PUT, PATCH and DELETE (403 `csrf` without it). On the login steps it asks for the session in the cookie instead of the body.
+  Future<Response> saveDraftWithHttpInfo(
+    String ifMatch,
+    String id,
+    SaveDraftRequest saveDraftRequest, {
+    String? xSalusCSRF,
+    Future<void>? abortTrigger,
+  }) async {
+    // ignore: prefer_const_declarations
+    final path = r'/drafts/{id}'.replaceAll('{id}', id);
+
+    // ignore: prefer_final_locals
+    Object? postBody = saveDraftRequest;
+
+    final queryParams = <QueryParam>[];
+    final headerParams = <String, String>{};
+    final formParams = <String, String>{};
+
+    if (xSalusCSRF != null) {
+      headerParams[r'X-Salus-CSRF'] = parameterToString(xSalusCSRF);
+    }
+    headerParams[r'If-Match'] = parameterToString(ifMatch);
+
+    const contentTypes = <String>['application/json'];
+
+    return apiClient.invokeAPI(
+      path,
+      'PATCH',
+      queryParams,
+      postBody,
+      headerParams,
+      formParams,
+      contentTypes.isEmpty ? null : contentTypes.first,
+      abortTrigger: abortTrigger,
+    );
+  }
+
+  /// Save a draft while typing
+  ///
+  /// Saves the values of the fields given, as the draft was read (If-Match); the others keep theirs. A typed value has no sources; an empty one is missing. A diagnoses field takes its diagnoses in order, the main one first, each with a code or, without one, a text of its own. Answers with the draft as its next version. Nothing is checked for completeness until the sign. For the encounter's practitioner with the patient's active consent. Built in package 1.2 of plan visit-record. Audited, also when refused.
+  ///
+  /// Parameters:
+  ///
+  /// * [String] ifMatch (required):
+  ///   The version read, as a weak ETag, `W/\"<versionId>\"`.
+  ///
+  /// * [String] id (required):
+  ///   The draft's id (FHIR Composition.id).
+  ///
+  /// * [SaveDraftRequest] saveDraftRequest (required):
+  ///
+  /// * [String] xSalusCSRF:
+  ///   Sent as `1` by the web app on every write. Required with the session cookie on POST, PUT, PATCH and DELETE (403 `csrf` without it). On the login steps it asks for the session in the cookie instead of the body.
+  Future<DraftEvent?> saveDraft(
+    String ifMatch,
+    String id,
+    SaveDraftRequest saveDraftRequest, {
+    String? xSalusCSRF,
+    Future<void>? abortTrigger,
+  }) async {
+    final response = await saveDraftWithHttpInfo(
+      ifMatch,
+      id,
+      saveDraftRequest,
+      xSalusCSRF: xSalusCSRF,
+      abortTrigger: abortTrigger,
+    );
+    if (response.statusCode >= HttpStatus.badRequest) {
+      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
+    }
+    // When a remote server returns no body with a status of 204, we shall not decode it.
+    // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
+    // FormatException when trying to decode an empty string.
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'DraftEvent',
+      ) as DraftEvent;
+    }
+    return null;
+  }
+
   /// Sign a draft
   ///
   /// Signs the draft, as it was read (If-Match), with the value the practitioner left in every field: a value as drafted keeps its sources, an edited or typed one has none, an empty one is missing. The draft becomes the final FHIR Composition, attested by the encounter's practitioner; its PDF is stored encrypted as a DocumentReference, and a Provenance records the signature. The final draft is pushed on the event stream. For the encounter's practitioner with the patient's active consent only. Every filled coded field (an ICD-10 diagnosis) needs the practitioner's confirmation (`confirmed`) and becomes a confirmed FHIR Condition of the encounter's patient, written and audited with the signature (SAL-19, docs/plans/analytics.md §3). Audited, also when refused.

@@ -10,6 +10,7 @@ import (
 	"github.com/Shmeeshmee/salus/internal/allergyintolerance"
 	"github.com/Shmeeshmee/salus/internal/appointment"
 	"github.com/Shmeeshmee/salus/internal/auditevent"
+	"github.com/Shmeeshmee/salus/internal/auth"
 	"github.com/Shmeeshmee/salus/internal/composition"
 	"github.com/Shmeeshmee/salus/internal/condition"
 	"github.com/Shmeeshmee/salus/internal/encounter"
@@ -34,6 +35,7 @@ type historyPorts struct {
 	allergies    *allergyintolerance.Service
 	medications  *medicationstatement.Service
 	caller       func(ctx context.Context) (appointment.Caller, bool, error)
+	accounts     *auth.Service // the diagnosis lists' caller (visit-record 1.8)
 	timeline     history.Ports
 }
 
@@ -44,9 +46,13 @@ func newHistory(p historyPorts, log *slog.Logger) []func(*http.ServeMux) {
 	ports.Visits, ports.Documents, ports.Clinics, ports.Roles, ports.Audit, ports.Tx = p.encounters, p.documents, p.clinics, p.roles, p.audit, p.tx
 	ports.Encounters, ports.Compositions, ports.ScopeClinics, ports.RoleSpecialties = p.encounters, p.documents, p.clinics, p.roles
 	ports.Appointments, ports.Allergies, ports.Medications = p.appointments, p.allergies, p.medications
-	ports.Conditions = condition.NewReads(condition.ReadPorts{ // the diagnoses' confirmation (SAL-19's Conditions)
+	reads := condition.NewReads(condition.ReadPorts{ // the diagnoses' confirmation (SAL-19's Conditions)
 		Repo: condition.NewPostgresReadRepository(p.pool), Encounters: p.encounters, Audit: p.audit, Tx: p.tx,
 	})
+	ports.Conditions = reads
 	svc := history.NewService(ports)
-	return []func(*http.ServeMux){history.NewHTTPHandler(svc, p.caller, log).Routes, history.NewPractitionerHandler(svc, p.caller, log).Routes}
+	return []func(*http.ServeMux){
+		history.NewHTTPHandler(svc, p.caller, log).Routes, history.NewPractitionerHandler(svc, p.caller, log).Routes,
+		diagnosisRoutes(diagnosisPorts{pool: p.pool, tx: p.tx, accounts: p.accounts, roles: p.roles, reads: reads, history: svc}, log),
+	}
 }

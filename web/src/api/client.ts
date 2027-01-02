@@ -1,8 +1,6 @@
 import createClient from 'openapi-fetch'
 import type { components, paths } from './schema'
 
-// The visit-record plan's new routes are not in the contract yet: call them through pending.ts
-// (newPendingApiClient), which 2.1 folds back into this client.
 export type ApiClient = ReturnType<typeof createClient<paths>>
 export type Account = components['schemas']['Account']
 export type ErrorCode = components['schemas']['Error']['error']

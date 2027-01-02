@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import type { PendingApiClient } from './api/pending'
+import type { ApiClient } from './api/client'
 import { attempt } from './api/result'
 import type { components } from './api/schema'
 import {
@@ -30,7 +30,7 @@ type Props = {
   value: Diagnosis[]
   onChange: (d: Diagnosis[]) => void
   patientId: string
-  api: PendingApiClient
+  api: ApiClient
   disabled?: boolean
   // max 1 is a coded field of a document: one confirmed code, no uncoded text.
   max?: number
@@ -49,7 +49,7 @@ export function DiagnosisPicker({ value, onChange, patientId, api, disabled = fa
   )
 }
 
-type FinderProps = { api: PendingApiClient; mine: Favourites; single: boolean; onChoose: (d: Diagnosis) => void }
+type FinderProps = { api: ApiClient; mine: Favourites; single: boolean; onChoose: (d: Diagnosis) => void }
 
 // Finder is the search box with its options, or the browse by chapter in its place.
 function Finder({ api, mine, single, onChoose }: FinderProps) {
@@ -273,7 +273,7 @@ function Marked({ text, query }: { text: string; query: string }): ReactNode {
 type Place = { name: 'chapters'; chapters: Chapter[] } | { name: 'chapter'; chapter: Chapter; codes: Code[] } | { name: 'loading' } | { name: 'failed' }
 
 // Browse goes through the list without typing: the chapters, a chapter's three-place codes, a code's four-place ones.
-function Browse({ api, onChoose }: { api: PendingApiClient; onChoose: (c: Code) => void }) {
+function Browse({ api, onChoose }: { api: ApiClient; onChoose: (c: Code) => void }) {
   const t = useT()
   const { language } = useLanguage()
   const [place, setPlace] = useState<Place>({ name: 'loading' })

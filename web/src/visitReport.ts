@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ApiClient } from './api/client'
-import type { PendingApiClient } from './api/pending'
 import { attempt } from './api/result'
 import type { components } from './api/schema'
 
@@ -78,7 +77,7 @@ type Shared = { draft: DraftEvent; values: Values; dirty: Set<ReportKey>; confli
 // useReportDraft keeps the report as typed and saves the fields changed, delay after typing stops, when the page is
 // hidden and when the report leaves the screen. A save refused as stale (412) reads the report again, keeps what was
 // typed here over it, and waits for the practitioner: the next keystroke or saveNow saves on the new version.
-export function useReportDraft(api: ApiClient, pending: PendingApiClient, initial: DraftEvent, delay = 1000) {
+export function useReportDraft(api: ApiClient, initial: DraftEvent, delay = 1000) {
   const [draft, setDraft] = useState(initial)
   const [values, setValues] = useState(() => valuesOf(initial))
   const [state, setState] = useState<SaveState>('saved')
@@ -92,7 +91,7 @@ export function useReportDraft(api: ApiClient, pending: PendingApiClient, initia
 
   async function reopen() {
     const s = shared.current
-    const res = await attempt(pending.POST('/encounters/{id}/visit-report', { params: { path: { id: s.draft.encounter_id } } }))
+    const res = await attempt(api.POST('/encounters/{id}/visit-report', { params: { path: { id: s.draft.encounter_id } } }))
     if (!res.ok) return setState('failed')
     s.values = merge(valuesOf(res.data), s.values, s.dirty)
     setValues(s.values)
@@ -108,7 +107,7 @@ export function useReportDraft(api: ApiClient, pending: PendingApiClient, initia
     s.dirty = new Set()
     setState('saving')
     const res = await attempt(
-      pending.PATCH('/drafts/{id}', {
+      api.PATCH('/drafts/{id}', {
         params: { path: { id: s.draft.draft_id }, header: { 'If-Match': ifMatch(s.draft) } },
         body: { fields: draftValues(s.values, keys) },
       }),
