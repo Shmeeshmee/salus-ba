@@ -52,13 +52,20 @@ type Item struct {
 	Shared        bool        `json:"shared,omitempty"`
 }
 
-// Diagnosis is a filled coded field of a signed document: its ICD-10 code (http://hl7.org/fhir/sid/icd-10), the
-// field's label as the template named it (a "rule out" field is not a diagnosis), and whether its Condition is
-// confirmed (one signed before coded diagnoses were confirmed, SAL-19, is not).
+// Diagnosis is a diagnosis of a signed document: a filled coded field, or one diagnosis of a visit report's diagnoses
+// field, in the field's order (the main one first). Its ICD-10 code (http://hl7.org/fhir/sid/icd-10), empty for a
+// diagnosis without a code, which has its Text instead; the field's label as the template named it (a "rule out" field
+// is not a diagnosis); a Detail (side, place, size); whether it is only suspected (Provisional); and whether its
+// Condition is confirmed (one signed before coded diagnoses were confirmed, SAL-19, is not, nor a suspected one).
+// Text, Detail and Provisional are not encoded until api/openapi.yaml's HistoryDiagnosis has them (plan visit-record,
+// package 1.4's integration note): then their tags become text, detail and provisional, each omitempty.
 type Diagnosis struct {
-	Code      string `json:"code"`
-	Label     string `json:"label"`
-	Confirmed bool   `json:"confirmed"`
+	Code        string `json:"code"`
+	Label       string `json:"label"`
+	Text        string `json:"-"`
+	Detail      string `json:"-"`
+	Confirmed   bool   `json:"confirmed"`
+	Provisional bool   `json:"-"`
 }
 
 // Page is one page of a history, newest first, with the cursor of the next page (api/openapi.yaml HistoryPage);
