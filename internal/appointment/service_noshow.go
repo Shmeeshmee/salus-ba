@@ -35,7 +35,7 @@ func (s *Service) correctStatus(ctx context.Context, c Caller, v view, status St
 	case now.Sub(v.a.Start) > correctBefore:
 		return Appointment{}, ErrCorrectionWindowClosed, nil
 	}
-	if refused, err := s.visitRule(ctx, v.a, status); refused != nil || err != nil {
+	if refused, err := s.visitRule(ctx, v.a, status, true); refused != nil || err != nil {
 		return Appointment{}, refused, err
 	}
 	out, err = s.NoShows.CorrectStatus(ctx, v.a.ID, v.a.Status, status, now)

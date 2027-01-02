@@ -11,8 +11,8 @@ import (
 )
 
 // An in-person visit already started never becomes a no-show, also by a correction (plan visit-close, decision 5); one
-// never started does, the practitioner marks a visit fulfilled by hand as before, and the correction of a wrong no-show
-// stays as it was. A video visit has no such rule. Each refusal changes nothing and is audited.
+// never started does. The practitioner marks an in-person visit fulfilled by hand only once its visit report is signed
+// (decision 8), and the correction of a wrong no-show stays as it was. A video visit has no such rule. Each refusal changes nothing and is audited.
 func TestSetStatus_InPersonVisitRules(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -26,8 +26,12 @@ func TestSetStatus_InPersonVisitRules(t *testing.T) {
 		{name: "a no-show of a started visit", mode: schedule.ModeInPerson, from: appointment.StatusArrived, to: appointment.StatusNoShow,
 			state: appointment.VisitState{Started: true}, want: appointment.ErrVisitStarted},
 		{name: "a no-show of a visit never started", mode: schedule.ModeInPerson, from: appointment.StatusBooked, to: appointment.StatusNoShow},
-		{name: "fulfilled once started", mode: schedule.ModeInPerson, from: appointment.StatusArrived, to: appointment.StatusFulfilled,
-			state: appointment.VisitState{Started: true}},
+		{name: "fulfilled once the report is signed", mode: schedule.ModeInPerson, from: appointment.StatusArrived, to: appointment.StatusFulfilled,
+			state: appointment.VisitState{Started: true, ReportSigned: true}},
+		{name: "fulfilled without a signed report", mode: schedule.ModeInPerson, from: appointment.StatusArrived, to: appointment.StatusFulfilled,
+			state: appointment.VisitState{Started: true}, want: appointment.ErrReportRequired},
+		{name: "fulfilled never started", mode: schedule.ModeInPerson, from: appointment.StatusBooked, to: appointment.StatusFulfilled,
+			want: appointment.ErrReportRequired},
 		{name: "an attendance corrected into a no-show once started", mode: schedule.ModeInPerson, from: appointment.StatusFulfilled,
 			to: appointment.StatusNoShow, state: appointment.VisitState{Started: true}, want: appointment.ErrVisitStarted},
 		{name: "a wrong no-show corrected without a report", mode: schedule.ModeInPerson, from: appointment.StatusNoShow, to: appointment.StatusFulfilled},

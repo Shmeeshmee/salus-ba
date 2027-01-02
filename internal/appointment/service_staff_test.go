@@ -347,13 +347,14 @@ func TestDeskDay_IsTodayInTheClinicsZoneAndNamesEachService(t *testing.T) {
 	}
 }
 
-// A visit the desk marked arrived is then closed by its practitioner (fulfilled or a no-show), or cancelled by staff;
-// the arrival and the outcome each leave a change in the visit's history.
+// A visit the desk marked arrived is then closed by its practitioner (fulfilled, once its visit report is signed, or a
+// no-show), or cancelled by staff; the arrival and the outcome each leave a change in the visit's history.
 func TestArrivedVisit_IsClosedByThePractitionerOrCancelledByStaff(t *testing.T) {
 	t.Parallel()
 	arrived := booked(apptA, patientA, roleA1, clinicA, now.Add(-time.Hour))
 	arrived.Status, arrived.Mode = appointment.StatusArrived, schedule.ModeInPerson
 	f := staffFixture(arrived)
+	f.visits[apptA] = appointment.VisitState{Started: true, ReportSigned: true} // plan visit-close, decision 8
 	got, err := f.svc.SetStatus(t.Context(), pract, apptA, appointment.StatusFulfilled)
 	if err != nil || got.Status != appointment.StatusFulfilled {
 		t.Fatalf("SetStatus(fulfilled) of an arrived visit = %+v, %v", got, err)

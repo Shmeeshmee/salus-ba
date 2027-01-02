@@ -209,6 +209,7 @@ var demoCounts = []struct {
 	{"cancelled ahead", "SELECT count(*) FROM appointment WHERE status = 'cancelled' AND lower(period) > now()", 1},
 	{"booked", "SELECT count(*) FROM appointment WHERE status = 'booked'", 20},
 	{"arrived", "SELECT count(*) FROM appointment WHERE status = 'arrived'", 1},
+	{"in-person visits closed", "SELECT count(*) FROM encounter WHERE closed_reason = 'patient_left'", 10},
 	{"video visits", "SELECT count(*) FROM appointment WHERE visit_mode = 'video'", 5},
 	{"receipts", "SELECT count(*) FROM invoice WHERE kind = 'receipt'", 20},
 	{"a reversal", "SELECT count(*) FROM invoice WHERE reverses_id IS NOT NULL", 1},

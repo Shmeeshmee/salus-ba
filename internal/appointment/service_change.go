@@ -231,8 +231,9 @@ func (s *Service) cancelledEmail(ctx context.Context, a Appointment) error {
 // and back within 30 days of the start (SAL-36, service_noshow.go). ErrInvalidStatus for any other status (before
 // any access), ErrForbidden to anyone but its practitioner (an admin: but a correction), ErrNotFound for one the
 // caller may not see, ErrNotStarted before the start, ErrClosed for one no longer booked (and not to correct),
-// ErrCorrectionWindowClosed after the 30 days, ErrVisitStarted for a no-show of an in-person visit already started
-// (plan visit-close); each refusal but the first is audited.
+// ErrCorrectionWindowClosed after the 30 days, ErrVisitStarted for a no-show of an in-person visit already started and
+// ErrReportRequired for an in-person visit marked fulfilled before its report is signed (plan visit-close); each
+// refusal but the first is audited.
 func (s *Service) SetStatus(ctx context.Context, c Caller, id string, status Status) (Appointment, error) {
 	if status != StatusFulfilled && status != StatusNoShow {
 		return Appointment{}, ErrInvalidStatus
@@ -262,18 +263,20 @@ func (s *Service) SetStatus(ctx context.Context, c Caller, id string, status Sta
 }
 
 // visitRule gives the refusal of status for the in-person appointment a: a visit already started never becomes a
-// no-show, also by a correction; it is closed with a reason instead (plan visit-close, decision 5). A video visit has
-// no such rule.
-func (s *Service) visitRule(ctx context.Context, a Appointment, status Status) (refused, err error) {
-	if a.Mode != schedule.ModeInPerson || status != StatusNoShow {
+// no-show, also by a correction; it is closed with a reason instead (plan visit-close, decision 5). Marked fulfilled
+// by hand, not by a correction, it needs its visit report signed (decision 8). A video visit has no such rule.
+func (s *Service) visitRule(ctx context.Context, a Appointment, status Status, correction bool) (refused, err error) {
+	if a.Mode != schedule.ModeInPerson || (status == StatusFulfilled && correction) {
 		return nil, nil
 	}
 	v, err := s.InPerson.VisitState(ctx, a.ID)
 	switch {
 	case err != nil:
 		return nil, err
-	case v.Started:
+	case status == StatusNoShow && v.Started:
 		return ErrVisitStarted, nil
+	case status == StatusFulfilled && !v.ReportSigned:
+		return ErrReportRequired, nil
 	}
 	return nil, nil
 }
@@ -298,7 +301,7 @@ func (s *Service) setStatus(ctx context.Context, c Caller, id string, status Sta
 	case now.Before(v.a.Start):
 		return Appointment{}, ErrNotStarted, nil
 	}
-	if refused, err := s.visitRule(ctx, v.a, status); refused != nil || err != nil {
+	if refused, err := s.visitRule(ctx, v.a, status, false); refused != nil || err != nil {
 		return Appointment{}, refused, err
 	}
 	out, err = s.Repo.SetStatus(ctx, id, status, now)

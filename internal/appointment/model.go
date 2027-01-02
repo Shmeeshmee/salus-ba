@@ -626,7 +626,8 @@ type NoShowFlag struct {
 }
 
 // VisitState is what an in-person appointment's visit is (plan visit-close): Started once its practitioner started
-// it (it has an encounter).
+// it (it has an encounter), ReportSigned once its visit report is signed.
 type VisitState struct {
-	Started bool
+	Started      bool
+	ReportSigned bool
 }

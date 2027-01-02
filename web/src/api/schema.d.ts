@@ -9568,7 +9568,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `appointment_not_started`: the start has not passed; `appointment_closed`: the appointment is no longer booked (and the request is not a correction); `correction_window_closed`: a correction more than 30 days after the start; `visit_started`: a no-show (or a correction into one) of an in-person visit already started, which is closed with a reason instead (plan visit-close). */
+            /** @description `appointment_not_started`: the start has not passed; `appointment_closed`: the appointment is no longer booked (and the request is not a correction); `correction_window_closed`: a correction more than 30 days after the start; `visit_started`: a no-show (or a correction into one) of an in-person visit already started, which is closed with a reason instead (plan visit-close); `report_required`: an in-person visit marked fulfilled (not by a correction) before its visit report is signed. */
             409: {
                 headers: {
                     [name: string]: unknown;

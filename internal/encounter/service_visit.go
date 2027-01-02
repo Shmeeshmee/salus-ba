@@ -192,18 +192,22 @@ func (s *Service) visit(ctx context.Context, c appointment.Caller, id string, co
 	return att, e, err
 }
 
-// VisitState tells whether the visit of the appointment id was started (it has an encounter), read in the caller's
-// transaction and scope, unaudited: for the appointment's status rule (plan visit-close, decision 5), which decides and
-// audits itself.
+// VisitState tells whether the visit of the appointment id was started (it has an encounter) and its visit report
+// signed, read in the caller's transaction and scope, unaudited: for the appointment's status rule (plan visit-close,
+// decisions 5 and 8), which decides and audits itself.
 func (s *Service) VisitState(ctx context.Context, appointmentID string) (appointment.VisitState, error) {
-	_, err := s.existing(ctx, appointmentID)
+	e, err := s.existing(ctx, appointmentID)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return appointment.VisitState{}, nil
 	case err != nil:
 		return appointment.VisitState{}, fmt.Errorf("encounter: visit state: %w", err)
 	}
-	return appointment.VisitState{Started: true}, nil
+	signed, err := s.Reports.VisitReportSigned(ctx, e.ID)
+	if err != nil {
+		return appointment.VisitState{}, fmt.Errorf("encounter: visit state: %w", err)
+	}
+	return appointment.VisitState{Started: true, ReportSigned: signed}, nil
 }
 
 // existing gives the appointment's encounter the scope shows, or ErrNotFound.

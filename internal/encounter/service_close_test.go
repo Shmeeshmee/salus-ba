@@ -166,7 +166,7 @@ func TestFinishAndClose_ReadTheVisitLocked(t *testing.T) {
 	}
 }
 
-// VisitState tells the appointment's status rule whether the visit was started.
+// VisitState tells the appointment's status rule whether the visit was started and its visit report signed.
 func TestVisitState(t *testing.T) {
 	f := inPerson(appointment.StatusArrived, true)
 	state := func() appointment.VisitState {
@@ -184,11 +184,16 @@ func TestVisitState(t *testing.T) {
 	if got := state(); got != (appointment.VisitState{}) {
 		t.Errorf("VisitState() before the start = %+v, want nothing", got)
 	}
-	if _, err := f.svc.StartVisit(t.Context(), pract, apptA); err != nil {
+	started, err := f.svc.StartVisit(t.Context(), pract, apptA)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if got := state(); got != (appointment.VisitState{Started: true}) {
 		t.Errorf("VisitState() started = %+v, want started", got)
+	}
+	f.reports.signed[started.ID] = true
+	if got := state(); got != (appointment.VisitState{Started: true, ReportSigned: true}) {
+		t.Errorf("VisitState() signed = %+v, want started and signed", got)
 	}
 }
 
