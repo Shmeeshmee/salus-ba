@@ -13,7 +13,8 @@ import (
 
 const conditionByID = `-- name: ConditionByID :one
 SELECT id, updated_at, recorded_at, organization_id, patient_id, encounter_id, document_draft_id, practitioner_role_id,
-       version_id, field_key, code, verification_status
+       version_id, rank, field_key, COALESCE(code, '')::text AS code, COALESCE(text, '')::text AS text,
+       COALESCE(detail, '')::text AS detail, verification_status
 FROM condition WHERE id = $1
 `
 
@@ -27,8 +28,11 @@ type ConditionByIDRow struct {
 	DocumentDraftID    pgtype.UUID
 	PractitionerRoleID pgtype.UUID
 	VersionID          int32
+	Rank               int16
 	FieldKey           string
 	Code               string
+	Text               string
+	Detail             string
 	VerificationStatus string
 }
 
@@ -45,18 +49,22 @@ func (q *Queries) ConditionByID(ctx context.Context, id pgtype.UUID) (ConditionB
 		&i.DocumentDraftID,
 		&i.PractitionerRoleID,
 		&i.VersionID,
+		&i.Rank,
 		&i.FieldKey,
 		&i.Code,
+		&i.Text,
+		&i.Detail,
 		&i.VerificationStatus,
 	)
 	return i, err
 }
 
 const confirmedFields = `-- name: ConfirmedFields :many
-SELECT document_draft_id, field_key, code FROM condition
+SELECT document_draft_id, field_key, COALESCE(code, '')::text AS code FROM condition
 WHERE document_draft_id = ANY($1::uuid[]) AND verification_status = 'confirmed' AND organization_id = $2
 UNION
-SELECT h.document_draft_id, h.field_key, h.code FROM history_confirmed_conditions($1::uuid[], $3::uuid) AS h
+SELECT h.document_draft_id, h.field_key, COALESCE(h.code, '')::text AS code
+FROM history_confirmed_conditions($1::uuid[], $3::uuid) AS h
 `
 
 type ConfirmedFieldsParams struct {
@@ -73,6 +81,7 @@ type ConfirmedFieldsRow struct {
 
 // The coded fields of the signed documents ids whose Condition is confirmed: the clinic's own (condition_clinic),
 // and a visit's shared with it, for a practitioner with an appointment with its patient there (migration 00051).
+// An uncoded diagnosis has the empty code.
 func (q *Queries) ConfirmedFields(ctx context.Context, arg ConfirmedFieldsParams) ([]ConfirmedFieldsRow, error) {
 	rows, err := q.db.Query(ctx, confirmedFields, arg.Ids, arg.OrganizationID, arg.PractitionerID)
 	if err != nil {
@@ -93,11 +102,82 @@ func (q *Queries) ConfirmedFields(ctx context.Context, arg ConfirmedFieldsParams
 	return items, nil
 }
 
+const encounterConditions = `-- name: EncounterConditions :many
+SELECT id, updated_at, recorded_at, organization_id, patient_id, encounter_id, document_draft_id, practitioner_role_id,
+       version_id, rank, field_key, COALESCE(code, '')::text AS code, COALESCE(text, '')::text AS text,
+       COALESCE(detail, '')::text AS detail, verification_status
+FROM condition
+WHERE encounter_id = ANY($1::uuid[]) AND organization_id = $2
+  AND verification_status IN ('confirmed', 'provisional')
+ORDER BY recorded_at DESC, document_draft_id, field_key, rank
+`
+
+type EncounterConditionsParams struct {
+	EncounterIds   []pgtype.UUID
+	OrganizationID pgtype.UUID
+}
+
+type EncounterConditionsRow struct {
+	ID                 pgtype.UUID
+	UpdatedAt          pgtype.Timestamptz
+	RecordedAt         pgtype.Timestamptz
+	OrganizationID     pgtype.UUID
+	PatientID          pgtype.UUID
+	EncounterID        pgtype.UUID
+	DocumentDraftID    pgtype.UUID
+	PractitionerRoleID pgtype.UUID
+	VersionID          int32
+	Rank               int16
+	FieldKey           string
+	Code               string
+	Text               string
+	Detail             string
+	VerificationStatus string
+}
+
+// The clinic's confirmed and suspected Conditions of the encounters, newest first, the main one of a field first.
+func (q *Queries) EncounterConditions(ctx context.Context, arg EncounterConditionsParams) ([]EncounterConditionsRow, error) {
+	rows, err := q.db.Query(ctx, encounterConditions, arg.EncounterIds, arg.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EncounterConditionsRow
+	for rows.Next() {
+		var i EncounterConditionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UpdatedAt,
+			&i.RecordedAt,
+			&i.OrganizationID,
+			&i.PatientID,
+			&i.EncounterID,
+			&i.DocumentDraftID,
+			&i.PractitionerRoleID,
+			&i.VersionID,
+			&i.Rank,
+			&i.FieldKey,
+			&i.Code,
+			&i.Text,
+			&i.Detail,
+			&i.VerificationStatus,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertCondition = `-- name: InsertCondition :exec
 INSERT INTO condition (id, recorded_at, organization_id, patient_id, encounter_id, document_draft_id,
-                       practitioner_role_id, field_key, code, verification_status)
+                       practitioner_role_id, field_key, code, text, detail, rank, verification_status)
 VALUES ($1, $2, $3, $4, $5, $6,
-        $7, $8, $9, $10)
+        $7, $8, NULLIF($9::text, ''), NULLIF($10::text, ''), NULLIF($11::text, ''),
+        $12, $13)
 `
 
 type InsertConditionParams struct {
@@ -110,9 +190,13 @@ type InsertConditionParams struct {
 	PractitionerRoleID pgtype.UUID
 	FieldKey           string
 	Code               string
+	Text               string
+	Detail             string
+	Rank               int16
 	VerificationStatus string
 }
 
+// A Condition without a code (a visit report's diagnosis the practitioner did not code) stores NULL and its text.
 func (q *Queries) InsertCondition(ctx context.Context, arg InsertConditionParams) error {
 	_, err := q.db.Exec(ctx, insertCondition,
 		arg.ID,
@@ -124,16 +208,19 @@ func (q *Queries) InsertCondition(ctx context.Context, arg InsertConditionParams
 		arg.PractitionerRoleID,
 		arg.FieldKey,
 		arg.Code,
+		arg.Text,
+		arg.Detail,
+		arg.Rank,
 		arg.VerificationStatus,
 	)
 	return err
 }
 
 const listDiagnoses = `-- name: ListDiagnoses :many
-SELECT recorded_at, patient_id, practitioner_role_id, code
+SELECT recorded_at, patient_id, practitioner_role_id, code::text AS code
 FROM condition
 WHERE condition.organization_id = $1 AND recorded_at >= $2 AND recorded_at < $3
-  AND verification_status = 'confirmed'
+  AND verification_status = 'confirmed' AND code IS NOT NULL
   AND NOT analytics_left_out(condition.patient_id, condition.organization_id)
 ORDER BY recorded_at, code
 `
@@ -151,8 +238,9 @@ type ListDiagnosesRow struct {
 	Code               string
 }
 
-// A clinic's confirmed Conditions recorded in [from, to), oldest first: the columns salus_stats may read. A patient
-// who objected to the analytics, or whose record is restricted at the clinic, is left out (docs/clinic-cms/WAVE5.md S7, S9).
+// A clinic's confirmed, coded Conditions recorded in [from, to), oldest first: the columns salus_stats may read. A
+// provisional (suspected) or uncoded diagnosis is never counted (plan visit-record). A patient who objected to the
+// analytics, or whose record is restricted at the clinic, is left out (docs/clinic-cms/WAVE5.md S7, S9).
 func (q *Queries) ListDiagnoses(ctx context.Context, arg ListDiagnosesParams) ([]ListDiagnosesRow, error) {
 	rows, err := q.db.Query(ctx, listDiagnoses, arg.OrganizationID, arg.FromAt, arg.ToAt)
 	if err != nil {
@@ -195,6 +283,42 @@ func (q *Queries) ListUnconfirmed(ctx context.Context) ([]pgtype.UUID, error) {
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recentCodes = `-- name: RecentCodes :many
+SELECT code::text AS code FROM condition
+WHERE organization_id = $1 AND practitioner_role_id = $2 AND code IS NOT NULL
+  AND verification_status IN ('confirmed', 'provisional')
+GROUP BY code
+ORDER BY max(recorded_at) DESC, code
+LIMIT $3
+`
+
+type RecentCodesParams struct {
+	OrganizationID     pgtype.UUID
+	PractitionerRoleID pgtype.UUID
+	MaxRows            int32
+}
+
+// The codes the practitioner role recorded at the clinic, confirmed or suspected, most recently used first.
+func (q *Queries) RecentCodes(ctx context.Context, arg RecentCodesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, recentCodes, arg.OrganizationID, arg.PractitionerRoleID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

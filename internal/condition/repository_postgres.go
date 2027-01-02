@@ -37,7 +37,7 @@ func (r *postgresRepository) Insert(ctx context.Context, cs []Condition) error {
 		err = q.InsertCondition(ctx, conditiondb.InsertConditionParams{
 			ID: ids[0], RecordedAt: pgtype.Timestamptz{Time: c.RecordedAt, Valid: true}, OrganizationID: ids[1],
 			PatientID: ids[2], EncounterID: ids[3], DocumentDraftID: ids[4], PractitionerRoleID: ids[5],
-			FieldKey: c.FieldKey, Code: c.Code, VerificationStatus: c.VerificationStatus,
+			FieldKey: c.FieldKey, Code: c.Code, Text: c.Text, Detail: c.Detail, Rank: c.Rank, VerificationStatus: c.VerificationStatus,
 		})
 		if err != nil {
 			return err
@@ -113,12 +113,18 @@ func (r *postgresRepository) ByID(ctx context.Context, id string) (Condition, er
 	case err != nil:
 		return Condition{}, err
 	}
+	return fromRow(conditiondb.EncounterConditionsRow(row)), nil
+}
+
+// fromRow maps a stored Condition; an uncoded one reads with the empty code.
+func fromRow(row conditiondb.EncounterConditionsRow) Condition {
 	return Condition{
 		RecordedAt: row.RecordedAt.Time.UTC(), LastUpdated: row.UpdatedAt.Time.UTC(), ID: row.ID.String(),
 		OrganizationID: row.OrganizationID.String(), PatientID: row.PatientID.String(), EncounterID: row.EncounterID.String(),
 		DocumentID: row.DocumentDraftID.String(), PractitionerRoleID: row.PractitionerRoleID.String(), FieldKey: row.FieldKey,
-		Code: row.Code, VerificationStatus: row.VerificationStatus, VersionID: row.VersionID,
-	}, nil
+		Code: row.Code, Text: row.Text, Detail: row.Detail, VerificationStatus: row.VerificationStatus, VersionID: row.VersionID,
+		Rank: row.Rank,
+	}
 }
 
 func (r *postgresRepository) Confirmed(ctx context.Context, org, practitionerID string, documentIDs []string) (map[string][]FieldCode, error) {
@@ -141,6 +147,43 @@ func (r *postgresRepository) Confirmed(ctx context.Context, org, practitionerID 
 	for _, row := range rows {
 		doc := row.DocumentDraftID.String()
 		out[doc] = append(out[doc], FieldCode{Key: row.FieldKey, Code: row.Code})
+	}
+	return out, nil
+}
+
+func (r *postgresRepository) Recent(ctx context.Context, org, role string, limit int) ([]string, error) {
+	ids, err := uuids(org, role)
+	if err != nil {
+		return nil, err
+	}
+	codes, err := r.q(ctx).RecentCodes(ctx, conditiondb.RecentCodesParams{
+		OrganizationID: ids[0], PractitionerRoleID: ids[1], MaxRows: int32(min(max(limit, 0), maxRecent)), //nolint:gosec // bounded
+	})
+	if err != nil {
+		return nil, err
+	}
+	return codes, nil
+}
+
+func (r *postgresRepository) OfEncounters(ctx context.Context, org string, encounterIDs []string) ([]Condition, error) {
+	ids, err := uuids(org)
+	if err != nil {
+		return nil, err
+	}
+	encs := make([]pgtype.UUID, 0, len(encounterIDs))
+	for _, id := range encounterIDs {
+		var u pgtype.UUID
+		if u.Scan(id) == nil {
+			encs = append(encs, u)
+		}
+	}
+	rows, err := r.q(ctx).EncounterConditions(ctx, conditiondb.EncounterConditionsParams{EncounterIds: encs, OrganizationID: ids[0]})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Condition, len(rows))
+	for i, row := range rows {
+		out[i] = fromRow(row)
 	}
 	return out, nil
 }
