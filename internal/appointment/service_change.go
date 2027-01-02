@@ -9,6 +9,7 @@ import (
 	"github.com/Shmeeshmee/salus/internal/auditevent"
 	"github.com/Shmeeshmee/salus/internal/patient"
 	"github.com/Shmeeshmee/salus/internal/practitionerrole"
+	"github.com/Shmeeshmee/salus/internal/schedule"
 )
 
 // agentRevocation names the consent_revoked job as the agent of its audit events.
@@ -230,7 +231,9 @@ func (s *Service) cancelledEmail(ctx context.Context, a Appointment) error {
 // and back within 30 days of the start (SAL-36, service_noshow.go). ErrInvalidStatus for any other status (before
 // any access), ErrForbidden to anyone but its practitioner (an admin: but a correction), ErrNotFound for one the
 // caller may not see, ErrNotStarted before the start, ErrClosed for one no longer booked (and not to correct),
-// ErrCorrectionWindowClosed after the 30 days; each refusal but the first is audited.
+// ErrCorrectionWindowClosed after the 30 days; for an in-person visit (plan visit-close) ErrVisitStarted for a no-show
+// of one started, ErrReportRequired for one marked fulfilled before its report is signed; each refusal but the first
+// is audited.
 func (s *Service) SetStatus(ctx context.Context, c Caller, id string, status Status) (Appointment, error) {
 	if status != StatusFulfilled && status != StatusNoShow {
 		return Appointment{}, ErrInvalidStatus
@@ -259,6 +262,25 @@ func (s *Service) SetStatus(ctx context.Context, c Caller, id string, status Sta
 	return out, nil
 }
 
+// visitRule gives the refusal of status for the in-person appointment a (plan visit-close): a visit already started
+// never becomes a no-show (decision 5), and its practitioner marks it fulfilled by hand only once its visit report is
+// signed (decision 8), but for the correction of a wrong no-show. A video visit has no such rule.
+func (s *Service) visitRule(ctx context.Context, a Appointment, status Status, correction bool) (refused, err error) {
+	if a.Mode != schedule.ModeInPerson {
+		return nil, nil
+	}
+	v, err := s.InPerson.VisitState(ctx, a.ID)
+	switch {
+	case err != nil:
+		return nil, err
+	case status == StatusNoShow && v.Started:
+		return ErrVisitStarted, nil
+	case status == StatusFulfilled && !correction && !v.ReportSigned:
+		return ErrReportRequired, nil
+	}
+	return nil, nil
+}
+
 // setStatus marks the appointment id in the transaction in ctx, or gives the refusal.
 func (s *Service) setStatus(ctx context.Context, c Caller, id string, status Status) (out Appointment, refused, err error) {
 	v, err := s.view(ctx, c, id)
@@ -278,6 +300,9 @@ func (s *Service) setStatus(ctx context.Context, c Caller, id string, status Sta
 		return Appointment{}, ErrClosed, nil
 	case now.Before(v.a.Start):
 		return Appointment{}, ErrNotStarted, nil
+	}
+	if refused, err := s.visitRule(ctx, v.a, status, false); refused != nil || err != nil {
+		return Appointment{}, refused, err
 	}
 	out, err = s.Repo.SetStatus(ctx, id, status, now)
 	switch {

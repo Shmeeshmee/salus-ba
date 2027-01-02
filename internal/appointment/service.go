@@ -102,6 +102,12 @@ type StatsQueue interface {
 	EnqueueStatsRefresh(ctx context.Context, orgID string, day time.Time) error
 }
 
+// InPersonVisits tells what an in-person appointment's visit is (encounter.Service), in the caller's transaction and
+// scope, unaudited: for the status a practitioner sets by hand (plan visit-close, decisions 5 and 8).
+type InPersonVisits interface {
+	VisitState(ctx context.Context, appointmentID string) (VisitState, error)
+}
+
 // Ports are the Service's dependencies. The notifier builds it for Notice only (Repo, Audit, Tx, Clock,
 // Patients).
 type Ports struct {
@@ -153,6 +159,9 @@ type Ports struct {
 	Limiter     LinkLimiter
 	LinkURL     string // the base of Tokens' links
 	LinkKey     []byte
+	// InPerson tells whether an in-person visit started and its report is signed, for SetStatus: needed only by the
+	// api's Service.
+	InPerson InPersonVisits
 }
 
 // Service holds the appointment rules (SPEC.md "Booking rules", "Who may do what with an appointment"). A

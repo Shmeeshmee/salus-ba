@@ -33,6 +33,11 @@ func (s *stubVisits) FinishVisit(_ context.Context, c appointment.Caller, id str
 	return s.out, s.err
 }
 
+func (s *stubVisits) CloseVisit(_ context.Context, c appointment.Caller, id string, reason encounter.ClosedReason, note string) (encounter.Encounter, error) {
+	s.caller, s.call = c, "CloseVisit "+id+" "+string(reason)+" "+note
+	return s.out, s.err
+}
+
 func postVisit(t *testing.T, svc *stubVisits, caller func(context.Context) (appointment.Caller, bool, error), log *bytes.Buffer, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
@@ -113,5 +118,43 @@ func TestVisitHandler_Errors(t *testing.T) {
 	}
 	if rec := postVisit(t, svc, broken, &log, "/clinic/appointments/"+apptA+"/visit"); rec.Code != http.StatusInternalServerError || svc.call != "" {
 		t.Errorf("a broken session = %d after %q, want 500 and no call", rec.Code, svc.call)
+	}
+}
+
+// The close passes the reason and the note of the body; a body that is not the request passes no reason, for the
+// service to refuse. The closed encounter carries its reason to the practitioner; the new refusals map to their codes.
+func TestVisitHandler_Close(t *testing.T) {
+	closed := ambulatory
+	closed.Status, closed.PeriodEnd, closed.VersionID = encounter.StatusFinished, joined.Add(20*time.Minute), 2
+	closed.ClosedReason, closed.ClosedNote = encounter.ClosedOther, "Placeholder note"
+	path := "/clinic/appointments/" + apptA + "/visit/close"
+	for _, tt := range []struct{ body, call string }{
+		{`{"reason":"other","note":"Placeholder note"}`, "CloseVisit " + apptA + " other Placeholder note"},
+		{`{"reason":"patient_left"}`, "CloseVisit " + apptA + " patient_left "},
+		{`not json`, "CloseVisit " + apptA + "  "},
+	} {
+		svc := &stubVisits{out: closed}
+		mux := http.NewServeMux()
+		encounter.NewVisitHandler(svc, as(pract), slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil))).Routes(mux)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, strings.NewReader(tt.body)))
+		want := `{"id":"` + encA + `","appointmentId":"` + apptA + `","class":"AMB","status":"finished","periodStart":"2030-01-07T09:02:00Z",` +
+			`"periodEnd":"2030-01-07T09:22:00Z","closedReason":"other","closedNote":"Placeholder note","versionId":2}`
+		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want || svc.call != tt.call || svc.caller != pract {
+			t.Errorf("%s = %d %s after %q, want 200 %s after %q", tt.body, rec.Code, rec.Body, svc.call, want, tt.call)
+		}
+	}
+	for _, tt := range []struct {
+		err    error
+		code   string
+		status int
+	}{
+		{encounter.ErrReportRequired, "report_required", http.StatusConflict},
+		{encounter.ErrInvalidReason, "invalid_reason", http.StatusBadRequest},
+	} {
+		rec := postVisit(t, &stubVisits{err: tt.err}, as(pract), &bytes.Buffer{}, path)
+		if want := `{"error":"` + tt.code + `"}`; rec.Code != tt.status || strings.TrimSpace(rec.Body.String()) != want {
+			t.Errorf("%v = %d %s, want %d %s", tt.err, rec.Code, rec.Body, tt.status, want)
+		}
 	}
 }

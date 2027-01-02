@@ -99,3 +99,14 @@ func TestHandler_TheCorrectionWindowClosed(t *testing.T) {
 		t.Errorf("POST = %d %s, want 409 %s", rec.Code, rec.Body, want)
 	}
 }
+
+// An in-person visit's refusals have their codes (plan visit-close, decisions 5 and 8).
+func TestHandler_InPersonVisitRefusals(t *testing.T) {
+	for err, want := range map[error]string{appointment.ErrVisitStarted: "visit_started", appointment.ErrReportRequired: "report_required"} {
+		svc := &stubAppointments{err: err}
+		rec := serveAppt(t, svc, as(pract), &bytes.Buffer{}, http.MethodPost, "/appointments/"+apptA+"/status", `{"status":"noshow"}`)
+		if body := `{"error":"` + want + `"}` + "\n"; rec.Code != http.StatusConflict || rec.Body.String() != body {
+			t.Errorf("%v: POST = %d %s, want 409 %s", err, rec.Code, rec.Body, body)
+		}
+	}
+}

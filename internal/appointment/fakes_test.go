@@ -691,7 +691,19 @@ type fixture struct {
 	rules     *fakeRules
 	audit     *fakeAuditor
 	stops     fakeStops
+	visits    fakeVisits
 	svc       *appointment.Service
+}
+
+// fakeVisits holds each in-person appointment's visit state by id (none: not started); asking outside a transaction
+// is an error.
+type fakeVisits map[string]appointment.VisitState
+
+func (v fakeVisits) VisitState(ctx context.Context, appointmentID string) (appointment.VisitState, error) {
+	if ctx.Value(txKey{}) == nil {
+		return appointment.VisitState{}, errors.New("called outside a transaction")
+	}
+	return v[appointmentID], nil
 }
 
 // linkURL is the fixture's base of one-time links.
@@ -715,7 +727,7 @@ func newFixture(appts ...appointment.Appointment) *fixture {
 			slotAx:   slotAt(slotAx, roleAx, clinicA, start),
 		}},
 		clinics: &fakeClinics{}, roles: &fakeRoles{}, jobs: &fakeJobs{}, tokens: &fakeTokens{}, stats: &fakeStatsQueue{},
-		audit: &fakeAuditor{}, stops: fakeStops{},
+		audit: &fakeAuditor{}, stops: fakeStops{}, visits: fakeVisits{},
 	}
 	f.repo = &fakeRepository{consents: f.consents, appts: appts}
 	f.patients = &fakePatients{repo: f.repo}
@@ -724,6 +736,7 @@ func newFixture(appts ...appointment.Appointment) *fixture {
 		Repo: f.repo, Audit: f.audit, Tx: fakeTransactor{f: f}, Clock: clock.Fixed{T: now},
 		Consents: f.consents, Slots: f.slots, Patients: f.patients, Clinics: f.clinics, Roles: f.roles, Jobs: f.jobs,
 		Tokens: f.tokens, LinkURL: linkURL, Stats: f.stats, Reminders: f.reminders, Rules: f.rules, Stops: f.stops,
+		InPerson: f.visits,
 	})
 	return f
 }
