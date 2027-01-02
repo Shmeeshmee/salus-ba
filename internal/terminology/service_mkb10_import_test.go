@@ -11,12 +11,12 @@ import (
 
 // fakeMKB10 records what the importer writes; codes are the codes the list holds, for the synonyms.
 type fakeMKB10 struct {
-	err      error
 	codes    map[string]bool
 	synonyms map[string]string // code, language and label to status
+	err      error
+	source   terminology.MKB10Source
 	lists    [][]terminology.MKB10Row
 	chapters [][]terminology.MKB10Chapter
-	source   terminology.MKB10Source
 	inTx     bool
 }
 
