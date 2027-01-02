@@ -55,7 +55,7 @@ func serveDiagnoses(t *testing.T, svc terminology.DiagnosisService, caller func(
 	t.Helper()
 	var logs bytes.Buffer
 	mux := http.NewServeMux()
-	terminology.NewDiagnosisHandler(svc, caller, slog.New(slog.NewJSONHandler(&logs, nil))).PendingRoutes(mux)
+	terminology.NewDiagnosisHandler(svc, caller, slog.New(slog.NewJSONHandler(&logs, nil))).Routes(mux)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), method, target, nil))
 	return rec, logs.String()

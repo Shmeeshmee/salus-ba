@@ -364,7 +364,6 @@ func newConsultRecord(p consultPorts, caller func(ctx context.Context) (appointm
 	return []func(*http.ServeMux){
 		transcriptHandler.Routes,
 		documentsHTTP.Routes,
-		documentsHTTP.PendingRoutes, // the visit report (visit-record 1.2)
 		documentsFHIR.Routes,
 		condition.NewFHIRHandler(condition.NewReads(condition.ReadPorts{
 			Repo: condition.NewPostgresReadRepository(p.pool), Encounters: p.encounters, Audit: p.audit, Tx: p.tx,

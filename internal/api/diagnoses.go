@@ -60,7 +60,7 @@ func diagnosisRoutes(p diagnosisPorts, log *slog.Logger) func(*http.ServeMux) {
 			return out, nil
 		},
 	})
-	return terminology.NewDiagnosisHandler(diags, terminologyCaller(p.accounts), log).PendingRoutes
+	return terminology.NewDiagnosisHandler(diags, terminologyCaller(p.accounts), log).Routes
 }
 
 // careCaller is the care record's view of a terminology caller: the practitioner at their clinic.

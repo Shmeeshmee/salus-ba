@@ -27,8 +27,8 @@ type DiagnosisService interface {
 	RemoveFavourite(ctx context.Context, c Caller, code string) error
 }
 
-// DiagnosisHandler serves the MKB-10 search, browse and a practitioner's lists of the JSON API (plan visit-record,
-// docs/visit-record/pending-paths.yaml). Errors are {"error": "<code>"}. The search text is in no log line and no
+// DiagnosisHandler serves the MKB-10 search, browse and a practitioner's lists of the JSON API (plan visit-record).
+// Errors are {"error": "<code>"}. The search text is in no log line and no
 // error.
 type DiagnosisHandler struct {
 	svc DiagnosisService
@@ -42,9 +42,8 @@ func NewDiagnosisHandler(svc DiagnosisService, caller func(ctx context.Context) 
 	return &DiagnosisHandler{svc: svc, caller: caller, log: log}
 }
 
-// PendingRoutes declares the diagnosis routes on mux (plan visit-record, package 1.8). They are not mounted until
-// package 2.1 adds them to api/openapi.yaml and the role matrix.
-func (h *DiagnosisHandler) PendingRoutes(mux *http.ServeMux) {
+// Routes declares the diagnosis routes on mux.
+func (h *DiagnosisHandler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /terminology/diagnoses", h.search)
 	mux.HandleFunc("GET /terminology/diagnoses/browse", h.browse)
 	mux.HandleFunc("GET /me/diagnoses", h.mine)
