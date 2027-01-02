@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addDiagnosisFavourite = `-- name: AddDiagnosisFavourite :exec
+INSERT INTO diagnosis_favourite (practitioner_role_id, organization_id, code)
+VALUES ($1, $2, $3)
+ON CONFLICT (practitioner_role_id, code) DO NOTHING
+`
+
+type AddDiagnosisFavouriteParams struct {
+	PractitionerRoleID pgtype.UUID
+	OrganizationID     pgtype.UUID
+	Code               string
+}
+
+func (q *Queries) AddDiagnosisFavourite(ctx context.Context, arg AddDiagnosisFavouriteParams) error {
+	_, err := q.db.Exec(ctx, addDiagnosisFavourite, arg.PractitionerRoleID, arg.OrganizationID, arg.Code)
+	return err
+}
+
 const countTermsByCategory = `-- name: CountTermsByCategory :many
 SELECT category, count(*)::integer AS terms FROM term GROUP BY category ORDER BY category
 `
@@ -121,6 +138,33 @@ func (q *Queries) DeleteReplacedMKB10Names(ctx context.Context, arg DeleteReplac
 	return result.RowsAffected(), nil
 }
 
+const diagnosisFavourites = `-- name: DiagnosisFavourites :many
+SELECT code FROM diagnosis_favourite
+WHERE practitioner_role_id = $1
+ORDER BY created_at DESC, code
+`
+
+// A practitioner role's favourite codes, the newest first (row-level secured to the clinic).
+func (q *Queries) DiagnosisFavourites(ctx context.Context, practitionerRoleID pgtype.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, diagnosisFavourites, practitionerRoleID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const drugCodes = `-- name: DrugCodes :many
 SELECT id, atc FROM term WHERE id = ANY($1::uuid[]) AND category = 'drug'
 `
@@ -219,6 +263,19 @@ func (q *Queries) ExplanationsIn(ctx context.Context, language TermLanguage) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const foldText = `-- name: FoldText :one
+
+SELECT term_fold($1::text)::text AS folded
+`
+
+// The MKB-10 list as the diagnosis picker reads it (plan visit-record, salus_app).
+func (q *Queries) FoldText(ctx context.Context, text string) (string, error) {
+	row := q.db.QueryRow(ctx, foldText, text)
+	var folded string
+	err := row.Scan(&folded)
+	return folded, err
 }
 
 const glossaryTerms = `-- name: GlossaryTerms :many
@@ -579,6 +636,87 @@ func (q *Queries) LockTerm(ctx context.Context, id pgtype.UUID) (LockTermRow, er
 	return i, err
 }
 
+const mKB10Chapters = `-- name: MKB10Chapters :many
+SELECT number, name FROM mkb10_chapter ORDER BY number
+`
+
+func (q *Queries) MKB10Chapters(ctx context.Context) ([]Mkb10Chapter, error) {
+	rows, err := q.db.Query(ctx, mKB10Chapters)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Mkb10Chapter
+	for rows.Next() {
+		var i Mkb10Chapter
+		if err := rows.Scan(&i.Number, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const mKB10Entries = `-- name: MKB10Entries :many
+SELECT c.code, c.chapter, ch.name AS chapter_name, c.level, coalesce(c.parent_code, '')::text AS parent_code, c.source,
+       l.language::text AS language, l.label, term_fold(l.label)::text AS folded, l.preferred, l.status
+FROM mkb10_code c
+JOIN mkb10_chapter ch ON ch.number = c.chapter
+JOIN mkb10_label l ON l.code = c.code
+ORDER BY c.position, l.preferred DESC, l.language, l.label
+`
+
+type MKB10EntriesRow struct {
+	Code        string
+	Chapter     int16
+	ChapterName string
+	Level       int16
+	ParentCode  string
+	Source      string
+	Language    string
+	Label       string
+	Folded      string
+	Preferred   bool
+	Status      string
+}
+
+// Every label of every code, with its code, in the source's order: the preferred labels first, then by language and
+// label. Each label also folded, for the search's index.
+func (q *Queries) MKB10Entries(ctx context.Context) ([]MKB10EntriesRow, error) {
+	rows, err := q.db.Query(ctx, mKB10Entries)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MKB10EntriesRow
+	for rows.Next() {
+		var i MKB10EntriesRow
+		if err := rows.Scan(
+			&i.Code,
+			&i.Chapter,
+			&i.ChapterName,
+			&i.Level,
+			&i.ParentCode,
+			&i.Source,
+			&i.Language,
+			&i.Label,
+			&i.Folded,
+			&i.Preferred,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const parkMKB10Positions = `-- name: ParkMKB10Positions :exec
 UPDATE mkb10_code c SET position = c.position + 1000000
 WHERE c.position < 1000000 AND NOT EXISTS (
@@ -707,6 +845,20 @@ func (q *Queries) PutTranslation(ctx context.Context, arg PutTranslationParams) 
 		arg.ReviewStatus,
 		arg.Note,
 	)
+	return err
+}
+
+const removeDiagnosisFavourite = `-- name: RemoveDiagnosisFavourite :exec
+DELETE FROM diagnosis_favourite WHERE practitioner_role_id = $1 AND code = $2
+`
+
+type RemoveDiagnosisFavouriteParams struct {
+	PractitionerRoleID pgtype.UUID
+	Code               string
+}
+
+func (q *Queries) RemoveDiagnosisFavourite(ctx context.Context, arg RemoveDiagnosisFavouriteParams) error {
+	_, err := q.db.Exec(ctx, removeDiagnosisFavourite, arg.PractitionerRoleID, arg.Code)
 	return err
 }
 

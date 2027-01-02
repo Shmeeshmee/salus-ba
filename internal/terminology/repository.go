@@ -124,3 +124,24 @@ type MKB10CurationRepository interface {
 	// label that is a source's name is left as it is. ErrMKB10CodeNotFound when there is no code s.Code.
 	PutMKB10Synonym(ctx context.Context, s MKB10SynonymRow) (created, updated bool, err error)
 }
+
+// DiagnosisRepository reads the MKB-10 list and keeps a practitioner role's favourite codes, on salus_app. The
+// favourites are row-level secured to the clinic SetClinic names, inside the caller's transaction.
+type DiagnosisRepository interface {
+	// FoldText returns text folded as the labels are indexed (term_fold: lower case, without accents).
+	FoldText(ctx context.Context, text string) (string, error)
+	// MKB10Chapters returns the chapters by number.
+	MKB10Chapters(ctx context.Context) ([]MKB10Chapter, error)
+	// MKB10Entries returns every code of the list in the source's order, with its chapter, its source and its labels:
+	// the preferred ones first, then by language and label.
+	MKB10Entries(ctx context.Context) ([]MKB10Entry, error)
+	// SetClinic scopes the rest of the transaction to the clinic org.
+	SetClinic(ctx context.Context, org string) error
+	// Favourites returns the role's favourite codes, the newest first.
+	Favourites(ctx context.Context, role string) ([]string, error)
+	// AddFavourite adds code to the favourites of the role of the clinic org, leaving one already there as it is;
+	// ErrMKB10CodeNotFound when the list has no such code.
+	AddFavourite(ctx context.Context, org, role, code string) error
+	// RemoveFavourite removes code from the role's favourites, if it is there.
+	RemoveFavourite(ctx context.Context, role, code string) error
+}
