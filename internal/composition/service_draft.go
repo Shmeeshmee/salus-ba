@@ -141,14 +141,16 @@ func (s *Service) drafted(ctx context.Context, d *Draft, enc encounter.Encounter
 // fill asks the model to fill d's fields from the segments, outside any transaction, and keeps each value it
 // accepts.
 func (s *Service) fill(ctx context.Context, d *Draft, segments []utterance) error {
-	req := llm.DraftRequest{Lang: d.Language, Fields: make([]llm.FieldSpec, len(d.Fields)), Transcript: make([]llm.Utterance, len(segments))}
+	req := llm.DraftRequest{Lang: d.Language, Transcript: make([]llm.Utterance, len(segments))}
 	known := make(map[string]bool, len(segments))
 	for i, u := range segments {
 		req.Transcript[i] = llm.Utterance{ID: u.id, Speaker: u.speaker, Text: u.text}
 		known[u.id] = true
 	}
-	for i, f := range d.Fields {
-		req.Fields[i] = llm.FieldSpec{Key: f.Key, Label: f.Label, Instruction: f.Instruction, Type: llm.FieldType(f.Type), Required: f.Required}
+	for _, f := range d.Fields {
+		if f.Type != FieldDiagnoses { // a visit report's diagnoses are the practitioner's to pick, never the model's
+			req.Fields = append(req.Fields, llm.FieldSpec{Key: f.Key, Label: f.Label, Instruction: f.Instruction, Type: llm.FieldType(f.Type), Required: f.Required})
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, DraftTimeout)
 	defer cancel()
@@ -159,7 +161,7 @@ func (s *Service) fill(ctx context.Context, d *Draft, segments []utterance) erro
 	}
 	for i, f := range d.Fields {
 		j := slices.IndexFunc(out, func(o llm.DraftField) bool { return o.Key == f.Key })
-		if j < 0 || out[j].Missing {
+		if j < 0 || out[j].Missing || f.Type == FieldDiagnoses {
 			continue
 		}
 		value, ok := normalise(f.Type, out[j].Value)

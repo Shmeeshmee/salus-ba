@@ -137,3 +137,14 @@ func TestTemplate_InReadsTheTextsOfALanguageItHas(t *testing.T) {
 		t.Error("In(de) = ok, want a language the template does not have")
 	}
 }
+
+// A clinic's own template takes no diagnoses field: that type is the visit report's, whose fields are fixed.
+func TestValidateTemplate_RefusesADiagnosesField(t *testing.T) {
+	t.Parallel()
+	c := content()
+	c.Fields[3].Type = composition.FieldDiagnoses
+	var invalid *composition.InvalidTemplateError
+	if err := composition.ValidateTemplate(c); !errors.As(err, &invalid) || !slices.Equal(invalid.Keys, []string{"diagnosis"}) {
+		t.Errorf("ValidateTemplate() = %v, want the diagnosis field refused", err)
+	}
+}

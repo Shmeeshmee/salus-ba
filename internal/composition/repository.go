@@ -51,6 +51,18 @@ type Repository interface {
 	SignedOf(ctx context.Context, encounterIDs []string, p keyset.Page) ([]Draft, error)
 	// Sign stores d's fields, status final and signature, at at, as the version after d.VersionID.
 	Sign(ctx context.Context, d Draft, at time.Time) (Draft, error)
+	// VisitReport returns the clinic org's active visit report template with its translations, or
+	// ErrTemplateNotFound.
+	VisitReport(ctx context.Context, org string) (Template, error)
+	// InsertVisitReport stores c as the clinic org's visit report template, at at, as version 1, or returns the one
+	// the clinic has already.
+	InsertVisitReport(ctx context.Context, org string, c TemplateContent, at time.Time) (Template, error)
+	// OpenDraft stores d as the encounter's open (preliminary) draft of its template, at at, unless it has one:
+	// then it returns that one, unchanged. It reports whether it created one.
+	OpenDraft(ctx context.Context, d Draft, at time.Time) (Draft, bool, error)
+	// SaveFields stores d's fields, at at, as the version after d.VersionID of the open draft, or
+	// ErrVersionMismatch.
+	SaveFields(ctx context.Context, d Draft, at time.Time) (Draft, error)
 }
 
 // Store holds the signed documents' encrypted PDFs in the object store (binary.Store, ADR 0010), under

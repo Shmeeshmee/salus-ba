@@ -126,3 +126,35 @@ WHERE encounter_id = ANY(@encounter_ids::uuid[]) AND status = 'final'
            AND ('Composition/' || id::text) COLLATE "C" < sqlc.arg(after_ref)::text COLLATE "C"))
 ORDER BY signed_at DESC, id DESC
 LIMIT @lim;
+
+-- name: VisitReportTemplate :one
+-- The clinic's one active visit report template (document_template_one_visit_report).
+SELECT id, organization_id, title, language, status, type_code, fields, version_id, updated_at
+FROM document_template
+WHERE organization_id = @organization_id AND kind = 'visit-report' AND status = 'active';
+
+-- name: InsertVisitReportTemplate :one
+-- The clinic's visit report template, unless it has one already (then no row).
+INSERT INTO document_template (organization_id, title, language, status, type_code, fields, kind, created_at, updated_at)
+VALUES (@organization_id, @title, @language::language, 'active', @type_code, @fields, 'visit-report', @at, @at)
+ON CONFLICT (organization_id) WHERE kind = 'visit-report' AND status = 'active' DO NOTHING
+RETURNING id, organization_id, title, language, status, type_code, fields, version_id, updated_at;
+
+-- name: InsertOpenDraft :one
+-- A new open draft of the template for the encounter, unless it has one already (then no row).
+INSERT INTO document_draft (encounter_id, template_id, language, title, type_code, fields, created_at, updated_at)
+VALUES (@encounter_id, @template_id, @language::language, @title, @type_code, @fields, @at, @at)
+ON CONFLICT (encounter_id, template_id) WHERE status = 'preliminary' DO NOTHING
+RETURNING id;
+
+-- name: OpenDraft :one
+SELECT id
+FROM document_draft
+WHERE encounter_id = @encounter_id AND template_id = @template_id AND status = 'preliminary';
+
+-- name: SaveFields :one
+-- The open draft's fields as the practitioner typed them; only from the version read.
+UPDATE document_draft
+SET fields = @fields, updated_at = @at, version_id = version_id + 1
+WHERE id = @id AND version_id = @version_id AND status = 'preliminary'
+RETURNING id;
