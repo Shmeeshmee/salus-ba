@@ -138,6 +138,7 @@ func TestVisitHandler_Close(t *testing.T) {
 		{`{"reason":"other","note":"Placeholder note"}`, "CloseVisit " + apptA + " other Placeholder note"},
 		{`{"reason":"patient_left"}`, "CloseVisit " + apptA + " patient_left "},
 		{`not json`, "CloseVisit " + apptA + "  "},
+		{`{"reason":"patient_left","unexpected":true}`, "CloseVisit " + apptA + "  "}, // not the request: an unknown field
 	} {
 		svc := &stubVisits{out: closed}
 		mux := http.NewServeMux()

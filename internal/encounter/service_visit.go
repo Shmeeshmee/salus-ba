@@ -45,21 +45,29 @@ func (s *Service) StartVisit(ctx context.Context, c appointment.Caller, appointm
 
 // startVisit is StartVisit in its transaction, audited but for a refusal.
 func (s *Service) startVisit(ctx context.Context, c appointment.Caller, appointmentID string) (Encounter, error) {
-	att, existing, err := s.visit(ctx, c, appointmentID, true)
+	_, existing, err := s.visit(ctx, c, appointmentID, true)
 	switch {
 	case err != nil:
 		return Encounter{}, err
 	case existing.ID != "":
 		return existing, s.record(ctx, c, auditevent.CodeRead, existing.ID, auditevent.OutcomeSuccess)
 	}
-	switch att.Appointment.Status {
+	// The appointment is read again locked, so that a status set at the same time, which locks it too, either waits
+	// for the start or is seen here (plan visit-close, decision 5).
+	a, err := s.Appointments.LookupLocked(ctx, appointmentID)
+	switch {
+	case errors.Is(err, appointment.ErrNotFound):
+		return Encounter{}, ErrNotFound
+	case err != nil:
+		return Encounter{}, err
+	}
+	switch a.Status {
 	case appointment.StatusArrived:
 	case appointment.StatusBooked:
 		return Encounter{}, ErrNotArrived
 	default:
 		return Encounter{}, ErrAppointmentClosed
 	}
-	a := att.Appointment
 	e, created, err := s.Repo.Start(ctx, Encounter{
 		AppointmentID: a.ID, OrganizationID: a.OrganizationID, PatientID: a.PatientID, PractitionerRoleID: a.PractitionerRoleID,
 		Status: StatusInProgress, Class: ClassAmbulatory, PeriodStart: s.Clock.Now(),

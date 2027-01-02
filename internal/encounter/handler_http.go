@@ -87,7 +87,9 @@ func (h *VisitHandler) finish(w http.ResponseWriter, r *http.Request) {
 // find it.
 func (h *VisitHandler) close(w http.ResponseWriter, r *http.Request) {
 	var req closeRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCloseBody)).Decode(&req); err != nil {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCloseBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
 		req = closeRequest{}
 	}
 	h.serve(w, r, func(ctx context.Context, c appointment.Caller, id string) (Encounter, error) {

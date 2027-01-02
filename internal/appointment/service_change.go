@@ -264,10 +264,15 @@ func (s *Service) SetStatus(ctx context.Context, c Caller, id string, status Sta
 
 // visitRule gives the refusal of status for the in-person appointment a: a visit already started never becomes a
 // no-show, also by a correction; it is closed with a reason instead (plan visit-close, decision 5). Marked fulfilled
-// by hand, not by a correction, it needs its visit report signed (decision 8). A video visit has no such rule.
+// by hand, not by a correction, it needs its visit report signed (decision 8). A video visit has no such rule. The
+// appointment is locked before the visit is read, so that a start at the same time, which locks it too, either waits
+// for the status or is seen by it. One the lock does not find is left to the status's own update.
 func (s *Service) visitRule(ctx context.Context, a Appointment, status Status, correction bool) (refused, err error) {
 	if a.Mode != schedule.ModeInPerson || (status == StatusFulfilled && correction) {
 		return nil, nil
+	}
+	if _, err := s.Repo.ByIDForUpdate(ctx, a.ID); err != nil && !errors.Is(err, ErrNotFound) {
+		return nil, err
 	}
 	v, err := s.InPerson.VisitState(ctx, a.ID)
 	switch {

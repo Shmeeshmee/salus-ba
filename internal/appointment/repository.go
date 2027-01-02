@@ -29,6 +29,9 @@ type Repository interface {
 	// concurrent cancellation waits, and one that committed first is seen). The scope must also let it change
 	// the appointment: the patient's own, or the clinic's with the patient's active consent.
 	ByIDForShare(ctx context.Context, id string) (Appointment, error)
+	// ByIDForUpdate is ByID, locking the appointment until the transaction ends (FOR UPDATE: a concurrent FOR SHARE
+	// read or change waits, and one that committed first is seen by the next statement).
+	ByIDForUpdate(ctx context.Context, id string) (Appointment, error)
 	// Search returns the appointments the filter and the scope give, by start.
 	Search(ctx context.Context, f Filter) ([]Appointment, error)
 	// VisitsOf returns the clinic org's appointments of the patients (those whose ids are UUIDs) the scope gives, by

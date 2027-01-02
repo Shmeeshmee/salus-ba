@@ -155,6 +155,21 @@ func TestStartVisit_Refusals(t *testing.T) {
 	}
 }
 
+// The start re-reads the appointment locked before it decides: a no-show that committed after the attendance was read
+// (the desk's arrival still shown) closes the visit, and nothing is started (plan visit-close, decision 5).
+func TestStartVisit_RefusesANoShowThatCommittedFirst(t *testing.T) {
+	f := inPerson(appointment.StatusArrived, true)
+	a := f.appts.appts[apptA]
+	a.Status = appointment.StatusNoShow
+	f.appts.appts[apptA] = a
+	if _, err := f.svc.StartVisit(t.Context(), pract, apptA); !errors.Is(err, encounter.ErrAppointmentClosed) {
+		t.Fatalf("StartVisit() = %v, want %v", err, encounter.ErrAppointmentClosed)
+	}
+	if len(f.repo.encounters) != 0 || !f.appts.locked[apptA] {
+		t.Errorf("stored %v, locked %v; want nothing stored and the appointment locked", f.repo.encounters, f.appts.locked)
+	}
+}
+
 // Only the appointment's practitioner finishes the visit; a video visit ends with its call, not here.
 func TestFinishVisit_Refusals(t *testing.T) {
 	for _, tt := range []struct {

@@ -309,6 +309,7 @@ type fakeAppointments struct {
 	repo       *fakeRepository
 	appts      map[string]appointment.Appointment
 	attendance map[string]appointment.Attendance
+	locked     map[string]bool // the appointments LookupLocked read
 	outcomes   []string
 }
 
@@ -324,6 +325,18 @@ func (a *fakeAppointments) Lookup(ctx context.Context, id string) (appointment.A
 		return appointment.Appointment{}, appointment.ErrNotFound
 	}
 	return got, nil
+}
+
+// LookupLocked is Lookup, noting the appointment locked.
+func (a *fakeAppointments) LookupLocked(ctx context.Context, id string) (appointment.Appointment, error) {
+	got, err := a.Lookup(ctx, id)
+	if err == nil {
+		if a.locked == nil {
+			a.locked = map[string]bool{}
+		}
+		a.locked[id] = true
+	}
+	return got, err
 }
 
 func (a *fakeAppointments) Attendance(ctx context.Context, c appointment.Caller, id string) (appointment.Attendance, error) {

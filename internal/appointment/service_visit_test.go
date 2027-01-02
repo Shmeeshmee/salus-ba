@@ -2,6 +2,7 @@ package appointment_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -60,5 +61,22 @@ func TestSetStatus_InPersonVisitRules(t *testing.T) {
 				t.Errorf("SetStatus(%s) = %+v, %v; want it %s", tt.to, got, err, tt.to)
 			}
 		})
+	}
+}
+
+// The visit rule reads the visit with the appointment locked, so that a start at the same time waits for the status or
+// is seen by it (plan visit-close, decision 5); a video visit is not locked for it.
+func TestSetStatus_InPersonVisitRuleLocksTheAppointment(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []schedule.VisitMode{schedule.ModeInPerson, schedule.ModeVideo} {
+		a := booked(apptA, patientA, roleA1, clinicA, now.Add(-time.Hour))
+		a.Mode = mode
+		f := withNoShows(newFixture(a), 0, 180)
+		if _, err := f.svc.SetStatus(t.Context(), pract, apptA, appointment.StatusNoShow); err != nil {
+			t.Fatalf("%s: SetStatus() = %v", mode, err)
+		}
+		if locked := slices.Contains(f.repo.calls, "ByIDForUpdate"); locked != (mode == schedule.ModeInPerson) {
+			t.Errorf("%s: calls %v, locked %v", mode, f.repo.calls, locked)
+		}
 	}
 }

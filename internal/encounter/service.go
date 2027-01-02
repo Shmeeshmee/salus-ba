@@ -28,6 +28,7 @@ type Auditor interface {
 // for the lifecycle, with the caller's access facts for a read, and the consultation's outcome.
 type Appointments interface {
 	Lookup(ctx context.Context, id string) (appointment.Appointment, error)
+	LookupLocked(ctx context.Context, id string) (appointment.Appointment, error)
 	Attendance(ctx context.Context, c appointment.Caller, id string) (appointment.Attendance, error)
 	RecordConsultationOutcome(ctx context.Context, agent, id string, patientJoined bool) error
 }
