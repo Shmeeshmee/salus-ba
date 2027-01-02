@@ -34,4 +34,8 @@ var (
 	// or of "other", reversed or with ends of different lengths, two ranges of one level that share a code, a
 	// subgroup's range outside its group, a subgroup of a subgroup, or no group "other".
 	ErrInvalidGroups = errors.New("terminology: invalid diagnosis groups")
+	// ErrMKB10Source is returned for an MKB-10 import without its source or its licence.
+	ErrMKB10Source = errors.New("terminology: the MKB-10 import takes a source and a licence")
+	// ErrMKB10CodeNotFound is returned for an MKB-10 code that is not in the list.
+	ErrMKB10CodeNotFound = errors.New("terminology: no such MKB-10 code")
 )

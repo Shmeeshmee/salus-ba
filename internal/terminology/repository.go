@@ -112,3 +112,15 @@ type GroupReviewRepository interface {
 	// PutGroupName stores n, as it is, as the group's name in n.Language, updated at at.
 	PutGroupName(ctx context.Context, group string, n GroupName, at time.Time) error
 }
+
+// MKB10CurationRepository writes the MKB-10 list: salusctl's, on the owner's connection (salus_app may only read it).
+type MKB10CurationRepository interface {
+	// PutMKB10List writes the chapters' names and the codes of rows, with source and licence, inserting the new codes
+	// and updating the changed ones (never deleting one: a favourite or a diagnosis may name it), and makes each
+	// row's names its preferred, reviewed sr-Latn and la labels, replacing other names and keeping the synonyms. It
+	// runs in the transaction in ctx, and counts what it changed.
+	PutMKB10List(ctx context.Context, source MKB10Source, chapters []MKB10Chapter, rows []MKB10Row) (MKB10Report, error)
+	// PutMKB10Synonym inserts s as a synonym, or sets its status, and reports whether it inserted or updated it; a
+	// label that is a source's name is left as it is. ErrMKB10CodeNotFound when there is no code s.Code.
+	PutMKB10Synonym(ctx context.Context, s MKB10SynonymRow) (created, updated bool, err error)
+}
