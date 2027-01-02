@@ -170,6 +170,32 @@ describe('VisitReport', () => {
     expect(s.current.fields.find((f) => f.key === 'status')?.value).toBe('Placeholder status from elsewhere')
   })
 
+  it('does not sign over a stale-version conflict until the practitioner saves their text', async () => {
+    const withDiagnosis = (d: DraftEvent): DraftEvent => ({
+      ...d,
+      fields: d.fields.map((f) => (f.key === 'diagnoses' ? { ...f, missing: false, diagnoses: [{ code: 'L72.0' }] } : f)),
+    })
+    const { s, routes } = server({ stored: withDiagnosis(draft({ status: 'Placeholder status' })) })
+    const { requests } = renderReport(routes, 10)
+    const anamnesis = await box(/^Anamnesis/)
+    // Another window saves the status meanwhile.
+    s.current = { ...withDiagnosis(draft({ status: 'Placeholder status from elsewhere' })), version_id: 2 }
+
+    type(anamnesis, 'Placeholder anamnesis typed here')
+    await waitFor(() => expect(status().textContent).toContain('The report was changed elsewhere'))
+    fireEvent.click(screen.getByRole('button', { name: 'Sign report' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Sign without therapy?' })).getByRole('button', { name: 'Sign without therapy' }))
+    expect(await screen.findByText('The report could not be signed.')).toBeTruthy()
+    expect(paths(requests)).not.toContain(`POST /drafts/${draftId}/sign`)
+    expect(s.current.status).toBe('preliminary')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save my text' }))
+    await waitFor(() => expect(status().textContent).toContain('Saved'))
+    fireEvent.click(screen.getByRole('button', { name: 'Sign report' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Sign without therapy?' })).getByRole('button', { name: 'Sign without therapy' }))
+    expect(await screen.findByText('Signed. A signed report cannot be changed.')).toBeTruthy()
+  })
+
   it('refuses to sign while a required field is empty, and says which', async () => {
     const { routes } = server()
     const { requests } = renderReport(routes)

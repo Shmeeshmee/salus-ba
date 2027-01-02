@@ -145,11 +145,13 @@ export function useReportDraft(api: ApiClient, initial: DraftEvent, delay = 1000
     return save()
   }
 
-  // sign waits for a save on its way, then signs every field as typed here, as the draft was last read.
+  // sign waits for a save on its way, then signs every field as typed here, as the draft was last read. While a stale
+  // save waits for the practitioner (a conflict), it signs nothing: saveNow or the next keystroke resolves it first.
   async function sign(): Promise<SignResult> {
     clearTimeout(timer.current)
     const s = shared.current
     await s.queue
+    if (s.conflict) return { ok: false }
     const { data, error, response } = await api.POST('/drafts/{id}/sign', {
       params: { path: { id: s.draft.draft_id }, header: { 'If-Match': ifMatch(s.draft) } },
       body: { fields: draftValues(s.values, reportKeys) },

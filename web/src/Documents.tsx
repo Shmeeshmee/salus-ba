@@ -7,7 +7,7 @@ import { names, type Diagnosis } from './diagnosis'
 import { useLanguage, useT } from './i18n/useT'
 import { TermTextLines } from './terminology/Explain'
 import { Alert, Confirm } from './ui'
-import { fromDiagnosis, toDiagnosis } from './visitReport'
+import { fromDiagnosis, ifMatch, toDiagnosis } from './visitReport'
 
 type Props = {
   appointmentId: string
@@ -19,6 +19,8 @@ type Props = {
   // earlier diagnoses the picker offers (none when absent).
   api?: ApiClient
   patientId?: string
+  // saveDelay is how long after the last edit a visit report's draft is saved, in milliseconds.
+  saveDelay?: number
 }
 
 type Templates = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; list: Template[] }
@@ -29,10 +31,10 @@ type Asking = 'sign' | 'regenerate'
 // Documents drafts a clinic document during the call: pick a template, generate it from the transcript, read the
 // filled fields with their sources and the flags on what the conversation has not covered, edit, and sign. A
 // generation answers with the stored draft, which also comes on the live source (and again on every change); the
-// edits stay on this page until it is signed. A sign needs every required field filled, and every filled coded field
+// edits stay on this page until it is signed, except a visit report's, saved while typing as the in-person one is. A sign needs every required field filled, and every filled coded field
 // (an MKB-10 diagnosis, chosen with the picker) confirmed by the practitioner: a code they chose counts as confirmed, a
 // drafted one needs their tick (SAL-19).
-export function Documents({ appointmentId, drafts, dispatch, actions, onSources, api: given, patientId = '' }: Props) {
+export function Documents({ appointmentId, drafts, dispatch, actions, onSources, api: given, patientId = '', saveDelay = 1000 }: Props) {
   const t = useT()
   const { language } = useLanguage()
   const id = useId()
@@ -67,6 +69,30 @@ export function Documents({ appointmentId, drafts, dispatch, actions, onSources,
       open = false
     }
   }, [actions, language])
+
+  // A visit report (a template with a diagnoses field) is saved delay after the last edit: every field edited here,
+  // as the draft was last read (If-Match). The saved draft comes back as the page's; the edits stay over it.
+  const report =
+    templates.state === 'ready' && waiting !== chosen && templates.list.find((x) => x.id === chosen)?.fields.some((f) => f.type === 'diagnoses')
+      ? latest(drafts, chosen)
+      : undefined
+  const reportTexts = report && edits[report.draft_id]
+  const reportLists = report && picked[report.draft_id]
+  useEffect(() => {
+    if (!report || report.status !== 'preliminary' || (!reportTexts && !reportLists)) return
+    const timer = setTimeout(() => {
+      const fields = [
+        ...Object.entries(reportTexts ?? {}).map(([key, value]) => ({ key, value })),
+        ...Object.entries(reportLists ?? {}).map(([key, list]) => ({ key, value: '', diagnoses: list.map(fromDiagnosis) })),
+      ]
+      void attempt(
+        api.PATCH('/drafts/{id}', { params: { path: { id: report.draft_id }, header: { 'If-Match': ifMatch(report) } }, body: { fields } }),
+      ).then((res) => res.ok && dispatch({ type: 'draft', version: 1, payload: res.data }))
+    }, saveDelay)
+    return () => clearTimeout(timer)
+    // Only an edit saves: the saved draft coming back (a new version) must not save again.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [reportTexts, reportLists])
 
   if (templates.state === 'loading') return <p className="muted">{t('consultation.live.loadingTemplates')}</p>
   if (templates.state === 'failed') return <p className="muted">{t('consultation.live.templatesFailed')}</p>

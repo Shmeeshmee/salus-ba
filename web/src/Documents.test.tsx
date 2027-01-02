@@ -358,9 +358,9 @@ describe('Documents: diagnosis codes', () => {
   const j450 = code('J45.0', 'Placeholder asthma', 'Placeholder asthma latina')
   const found: Record<string, Code[]> = { 'J06.9': [code('J06.8', 'Placeholder other', 'Placeholder alia'), j069], 'J18.9': [j189], astma: [j450] }
 
-  function Coded({ fake, actions, api }: { fake: Fake; actions: ReturnType<typeof fakeActions>['actions']; api: ApiClient }) {
+  function Coded({ fake, actions, api, saveDelay }: { fake: Fake; actions: ReturnType<typeof fakeActions>['actions']; api: ApiClient; saveDelay?: number }) {
     const [state, dispatch] = useConsult(fake.live, id, true)
-    return <Documents appointmentId={id} drafts={state.drafts} dispatch={dispatch} actions={actions} onSources={() => undefined} api={api} patientId="p-1" />
+    return <Documents appointmentId={id} drafts={state.drafts} dispatch={dispatch} actions={actions} onSources={() => undefined} api={api} patientId="p-1" saveDelay={saveDelay} />
   }
 
   // suggested generates the diagnosis note with the code the drafting suggested, the picker on a fake list.
@@ -514,6 +514,55 @@ describe('Documents: diagnosis codes', () => {
     await screen.findByText('Signed. This document is final.')
     expect(acts.signed[0][2]).toEqual([{ key: 'diagnoses', value: '', diagnoses: [{ code: 'J45.0', text: 'Placeholder asthma' }] }])
     expect(screen.getByText('J45.0 Placeholder asthma')).toBeTruthy()
+  })
+
+  // The visit report of a video visit is saved while typing, like an in-person one: a reload loses nothing.
+  it('saves the edits and diagnoses of a visit report while typing, as the draft was read', async () => {
+    const report: Template = {
+      id: 'd1000000-0000-4000-8000-000000000004',
+      title: 'Placeholder visit report',
+      language: 'en',
+      fields: [
+        { key: 'anamnesis', label: 'Placeholder anamnesis', required: true },
+        { key: 'diagnoses', label: 'Placeholder diagnoses', required: true, type: 'diagnoses' },
+      ],
+    }
+    const fake = fakeLive()
+    const acts = fakeActions({ templates: [report] })
+    const fields = [
+      { key: 'anamnesis', value: '', missing: true },
+      { key: 'diagnoses', value: '', missing: true },
+    ]
+    let version = 1
+    const list = fakeFetch({
+      'GET /me/diagnoses': () => Response.json({ favourites: [], recent: [], patient: [] }),
+      'GET /terminology/diagnoses': (r) => Response.json({ diagnoses: found[new URL(r.url).searchParams.get('q') ?? ''] ?? [] }),
+      'PATCH /drafts/c1000000-0000-4000-8000-000000000001': () => {
+        version++
+        return Response.json(draft({ template_id: report.id, version_id: version, fields }).payload)
+      },
+    })
+    renderInLanguage(<Coded fake={fake} actions={acts.actions} api={newApiClient(list.fetch)} saveDelay={10} />, 'en')
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Template' }), { target: { value: report.id } })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    await act(async () => void acts.answer(draft({ template_id: report.id, fields })))
+
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Placeholder anamnesis' }), { target: { value: 'Placeholder anamnesis typed' } })
+    const patches = () => list.requests.filter((r) => r.method === 'PATCH')
+    await waitFor(() => expect(patches()).toHaveLength(1))
+    expect(patches()[0].headers.get('If-Match')).toBe('W/"1"')
+    expect(await patches()[0].clone().json()).toEqual({ fields: [{ key: 'anamnesis', value: 'Placeholder anamnesis typed' }] })
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search the MKB-10 list by code or name' }), { target: { value: 'astma' } })
+    fireEvent.click(await screen.findByRole('option', { name: 'J45.0 Placeholder asthma' }))
+    await waitFor(() => expect(patches()).toHaveLength(2))
+    expect(patches()[1].headers.get('If-Match')).toBe('W/"2"')
+    expect(await patches()[1].clone().json()).toEqual({
+      fields: [
+        { key: 'anamnesis', value: 'Placeholder anamnesis typed' },
+        { key: 'diagnoses', value: '', diagnoses: [{ code: 'J45.0', text: 'Placeholder asthma' }] },
+      ],
+    })
   })
 })
 
