@@ -184,6 +184,7 @@ var roleRoutes = map[string][3]receptionClass{
 	"POST /clinic/appointments/{id}/diagnostic-reports":                 {refused, allowed, allowed},
 	"POST /clinic/appointments/{id}/reschedule":                         {refused, refused, allowed},
 	"POST /clinic/appointments/{id}/visit":                              {refused, allowed, refused},
+	"POST /clinic/appointments/{id}/visit/close":                        {refused, allowed, refused},
 	"POST /clinic/appointments/{id}/visit/finish":                       {refused, allowed, refused},
 	"POST /clinic/care-plans":                                           {refused, allowed, allowed},
 	"POST /clinic/care-plans/{id}/book":                                 {refused, allowed, allowed},

@@ -330,6 +330,8 @@ class ApiClient {
           return ClinicWaitlist.fromJson(value);
         case 'ClinicWaitlistEntry':
           return ClinicWaitlistEntry.fromJson(value);
+        case 'CloseVisitRequest':
+          return CloseVisitRequest.fromJson(value);
         case 'CommandError':
           return CommandError.fromJson(value);
         case 'CommandErrorMessage':

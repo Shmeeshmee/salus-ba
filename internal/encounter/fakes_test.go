@@ -80,17 +80,17 @@ func inTx(ctx context.Context) error {
 // fakeRepository holds the encounters and shows them as row-level security does: the patient's own, or the
 // clinic's.
 type fakeRepository struct {
-	err        error
+	err error
+	// closed holds each closed visit's reason and note by appointment, apart from encounters as the table's columns
+	// are from the reads that leave them out: only Visit and Close give them back.
+	closed     map[string][2]string
 	history    historyAsk
 	patient    string
 	clinic     string
 	encounters []encounter.Encounter
 	searched   []encounter.Filter
 	shared     []string // another clinic's finished encounters the clinic's scope shows (encounter_shared)
-	// closed holds each closed visit's reason and note by appointment, apart from encounters as the table's columns
-	// are from the reads that leave them out: only Visit and Close give them back.
-	closed map[string][2]string
-	locked int // how many times Visit was asked
+	locked     int      // how many times Visit was asked
 }
 
 // historyAsk is what PatientHistory was last asked.

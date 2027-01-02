@@ -98,8 +98,8 @@ func (s *Service) OpenVisitReport(ctx context.Context, c appointment.Caller, enc
 }
 
 // VisitReportSigned tells whether the encounter id has a signed visit report, read in the caller's transaction and
-// scope, unaudited: for the finish of an in-person visit and the appointment's status rules (encounter.Reports, plan
-// visit-close), which decide and audit themselves.
+// scope, unaudited: for the finish of an in-person visit (encounter.Reports, plan visit-close), which decides and
+// audits itself.
 func (s *Service) VisitReportSigned(ctx context.Context, encounterID string) (bool, error) {
 	signed, err := s.Repo.VisitReportSigned(ctx, encounterID)
 	if err != nil {

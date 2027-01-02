@@ -103,9 +103,9 @@ func TestCloseVisit_AfterTheFinishKeepsNoReason(t *testing.T) {
 	}
 }
 
-// A close without a known reason, or with a note where none belongs or of the wrong length, is ErrInvalidReason before
-// anything is read; only the visit's practitioner closes it, a video visit ends with its call, and a visit not started
-// is not closed. Every refusal changes nothing and is audited without an entity.
+// Only the visit's practitioner closes it, a video visit ends with its call, and a visit not started is not closed; to
+// the practitioner, a close without a known reason, or with a note where none belongs or of the wrong length, is
+// ErrInvalidReason. Every refusal changes nothing and is audited without an entity.
 func TestCloseVisit_Refusals(t *testing.T) {
 	for _, tt := range []struct {
 		want   error
@@ -125,6 +125,7 @@ func TestCloseVisit_Refusals(t *testing.T) {
 		{name: "the admin", caller: admin, appt: apptA, reason: encounter.ClosedPatientLeft, want: encounter.ErrForbidden},
 		{name: "reception", caller: reception, appt: apptA, reason: encounter.ClosedPatientLeft, want: encounter.ErrForbidden},
 		{name: "a patient", caller: me, appt: apptA, reason: encounter.ClosedPatientLeft, want: encounter.ErrForbidden},
+		{name: "reception with no reason", caller: reception, appt: apptA, want: encounter.ErrForbidden},
 		{name: "a video visit", caller: pract, appt: apptB, reason: encounter.ClosedPatientLeft, want: encounter.ErrNotInPerson},
 		{name: "unknown", caller: pract, appt: unknownID, reason: encounter.ClosedPatientLeft, want: encounter.ErrNotFound},
 	} {
@@ -132,15 +133,11 @@ func TestCloseVisit_Refusals(t *testing.T) {
 			f, _ := startedVisit(t)
 			b := f.appts.appts[apptB]
 			f.appts.attendance[practAcc+apptB] = appointment.Attendance{Appointment: b, PractitionerID: practA1, Level: access.Full, Practitioner: true, ConsentActive: true}
-			f.repo.locked = 0
 			if _, err := f.svc.CloseVisit(t.Context(), tt.caller, tt.appt, tt.reason, tt.note); !errors.Is(err, tt.want) {
 				t.Fatalf("CloseVisit() = %v, want %v", err, tt.want)
 			}
 			if f.repo.encounters[0].Status != encounter.StatusInProgress || len(f.repo.closed) != 0 || len(f.appts.outcomes) != 0 {
 				t.Errorf("encounter %+v, closed %v, outcomes %v; want nothing changed", f.repo.encounters[0], f.repo.closed, f.appts.outcomes)
-			}
-			if tt.want == encounter.ErrInvalidReason && f.repo.locked != 0 {
-				t.Errorf("an invalid reason read the visit %d times, want never", f.repo.locked)
 			}
 			checkEvents(t, "CloseVisit", f.audit, event(tt.caller, auditevent.CodeUpdate, "", auditevent.OutcomeMinorFailure))
 		})
@@ -169,7 +166,7 @@ func TestFinishAndClose_ReadTheVisitLocked(t *testing.T) {
 	}
 }
 
-// VisitState tells the appointment's status rules whether the visit was started and its report signed.
+// VisitState tells the appointment's status rule whether the visit was started.
 func TestVisitState(t *testing.T) {
 	f := inPerson(appointment.StatusArrived, true)
 	state := func() appointment.VisitState {
@@ -187,16 +184,11 @@ func TestVisitState(t *testing.T) {
 	if got := state(); got != (appointment.VisitState{}) {
 		t.Errorf("VisitState() before the start = %+v, want nothing", got)
 	}
-	e, err := f.svc.StartVisit(t.Context(), pract, apptA)
-	if err != nil {
+	if _, err := f.svc.StartVisit(t.Context(), pract, apptA); err != nil {
 		t.Fatal(err)
 	}
 	if got := state(); got != (appointment.VisitState{Started: true}) {
-		t.Errorf("VisitState() started = %+v, want started only", got)
-	}
-	f.reports.signed[e.ID] = true
-	if got := state(); got != (appointment.VisitState{Started: true, ReportSigned: true}) {
-		t.Errorf("VisitState() signed = %+v, want started and signed", got)
+		t.Errorf("VisitState() started = %+v, want started", got)
 	}
 }
 

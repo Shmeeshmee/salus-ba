@@ -51,7 +51,7 @@ type Roles interface {
 }
 
 // Reports says whether an encounter has a signed visit report (composition.Service), in the caller's transaction and
-// scope, unaudited: the finish of an in-person visit and the appointment's status rules (plan visit-close).
+// scope, unaudited: the finish of an in-person visit (plan visit-close, decision 1).
 type Reports interface {
 	VisitReportSigned(ctx context.Context, encounterID string) (bool, error)
 }
@@ -66,8 +66,7 @@ type Ports struct {
 	Consents     Consents
 	Visits       Visits
 	Roles        Roles
-	// Reports serves the in-person visit's finish and VisitState only (service_visit.go): needed only by the api's
-	// Service.
+	// Reports serves the in-person visit's finish only (service_visit.go): needed only by the api's Service.
 	Reports Reports
 }
 

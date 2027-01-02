@@ -75,9 +75,6 @@ var (
 	// ErrVisitStarted is returned for a no-show of an in-person visit already started: it is closed with a reason
 	// instead (plan visit-close, decision 5).
 	ErrVisitStarted = errors.New("appointment: the visit has started")
-	// ErrReportRequired is returned when the practitioner marks an in-person visit fulfilled by hand before its visit
-	// report is signed (plan visit-close, decision 8).
-	ErrReportRequired = errors.New("appointment: the visit report is not signed")
 )
 
 // ErrShortKey is returned for a pseudonym key shorter than 32 bytes (nil asks for no pseudonyms at all).

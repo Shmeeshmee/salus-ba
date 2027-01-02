@@ -84,6 +84,7 @@ Class | Method | HTTP request | Description
 *AppointmentsApi* | [**bookForPatient**](doc//AppointmentsApi.md#bookforpatient) | **POST** /clinic/appointments | Book a visit for a patient
 *AppointmentsApi* | [**cancelAppointment**](doc//AppointmentsApi.md#cancelappointment) | **POST** /appointments/{id}/cancel | Cancel an appointment
 *AppointmentsApi* | [**cancelForPatient**](doc//AppointmentsApi.md#cancelforpatient) | **POST** /clinic/appointments/{id}/cancel | Cancel a patient's visit
+*AppointmentsApi* | [**closeVisit**](doc//AppointmentsApi.md#closevisit) | **POST** /clinic/appointments/{id}/visit/close | Close an in-person visit without a report
 *AppointmentsApi* | [**confirmAppointment**](doc//AppointmentsApi.md#confirmappointment) | **POST** /appointments/{id}/confirm | The patient confirms they will come
 *AppointmentsApi* | [**finishVisit**](doc//AppointmentsApi.md#finishvisit) | **POST** /clinic/appointments/{id}/visit/finish | Finish an in-person visit
 *AppointmentsApi* | [**getAppointmentActions**](doc//AppointmentsApi.md#getappointmentactions) | **GET** /appointments/{id}/actions | What the patient may do with their appointment now
@@ -382,6 +383,7 @@ Class | Method | HTTP request | Description
  - [ClinicSetup](doc//ClinicSetup.md)
  - [ClinicWaitlist](doc//ClinicWaitlist.md)
  - [ClinicWaitlistEntry](doc//ClinicWaitlistEntry.md)
+ - [CloseVisitRequest](doc//CloseVisitRequest.md)
  - [CommandError](doc//CommandError.md)
  - [CommandErrorMessage](doc//CommandErrorMessage.md)
  - [ConfirmRequest](doc//ConfirmRequest.md)

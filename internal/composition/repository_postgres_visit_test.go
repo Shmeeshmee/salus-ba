@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Shmeeshmee/salus/internal/composition"
 	"github.com/Shmeeshmee/salus/pkg/postgres/pgtest"
 )
@@ -137,43 +139,7 @@ func TestVisitReportSigned_OnlyASignedVisitReport(t *testing.T) {
 	t.Parallel()
 	owner, app := pgtest.NewAppDatabase(t)
 	s := seedEncounter(t, owner)
-	var steps []bool
-	err := inClinic(t, app, s.clinic, func(ctx context.Context, r composition.Repository) error {
-		signed := func() error {
-			ok, err := r.VisitReportSigned(ctx, s.encounter)
-			steps = append(steps, ok)
-			return err
-		}
-		if err := signed(); err != nil { // no report
-			return err
-		}
-		doc, err := r.InsertTemplate(ctx, s.clinic, content(), at)
-		if err != nil {
-			return err
-		}
-		tpl, err := r.InsertVisitReport(ctx, s.clinic, reportContent(), at)
-		if err != nil {
-			return err
-		}
-		blank := composition.Draft{EncounterID: s.encounter, TemplateID: tpl.ID, Language: "bs", Title: tpl.Title, TypeCode: tpl.TypeCode}
-		for _, f := range tpl.Fields {
-			blank.Fields = append(blank.Fields, composition.DraftField{Type: f.Type, Label: f.Label, Required: f.Required, Field: composition.Field{Key: f.Key, Missing: true}})
-		}
-		if _, _, err := r.OpenDraft(ctx, blank, at); err != nil {
-			return err
-		}
-		if err := signed(); err != nil { // the report's draft only
-			return err
-		}
-		d, _, err := r.SaveDraft(ctx, draftOf(s.encounter, doc.ID), at)
-		if err != nil {
-			return err
-		}
-		if _, err := signIn(ctx, r, s, d, at.Add(time.Minute), "1"); err != nil {
-			return err
-		}
-		return signed() // another document signed
-	})
+	steps, err := signedBeforeTheReport(t, app, s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,4 +186,48 @@ func TestVisitReportSigned_OnlyASignedVisitReport(t *testing.T) {
 			t.Errorf("VisitReportSigned(%s): %v, want false", id, err)
 		}
 	}
+}
+
+// signedBeforeTheReport gives VisitReportSigned for the seed's encounter without a report, with the report's open draft
+// only, and with another document signed; it leaves the report's draft open.
+func signedBeforeTheReport(t *testing.T, app *pgxpool.Pool, s seed) ([]bool, error) {
+	t.Helper()
+	var steps []bool
+	err := inClinic(t, app, s.clinic, func(ctx context.Context, r composition.Repository) error {
+		signed := func() error {
+			ok, err := r.VisitReportSigned(ctx, s.encounter)
+			steps = append(steps, ok)
+			return err
+		}
+		if err := signed(); err != nil { // no report
+			return err
+		}
+		doc, err := r.InsertTemplate(ctx, s.clinic, content(), at)
+		if err != nil {
+			return err
+		}
+		tpl, err := r.InsertVisitReport(ctx, s.clinic, reportContent(), at)
+		if err != nil {
+			return err
+		}
+		blank := composition.Draft{EncounterID: s.encounter, TemplateID: tpl.ID, Language: "bs", Title: tpl.Title, TypeCode: tpl.TypeCode}
+		for _, f := range tpl.Fields {
+			blank.Fields = append(blank.Fields, composition.DraftField{Type: f.Type, Label: f.Label, Required: f.Required, Field: composition.Field{Key: f.Key, Missing: true}})
+		}
+		if _, _, err := r.OpenDraft(ctx, blank, at); err != nil {
+			return err
+		}
+		if err := signed(); err != nil { // the report's draft only
+			return err
+		}
+		d, _, err := r.SaveDraft(ctx, draftOf(s.encounter, doc.ID), at)
+		if err != nil {
+			return err
+		}
+		if _, err := signIn(ctx, r, s, d, at.Add(time.Minute), "1"); err != nil {
+			return err
+		}
+		return signed() // another document signed
+	})
+	return steps, err
 }

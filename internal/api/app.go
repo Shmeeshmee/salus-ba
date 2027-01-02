@@ -134,9 +134,6 @@ func New(ctx context.Context, cfg config.Config, lk config.LiveKit, files config
 	authHandler := auth.NewHandler(accounts, log, cfg.TrustedProxies).WithFeatures(features(cfg.Analytics))
 	encounters, sessions := newConsultation(pool, lk, jobs, audit, tx, appointments, consents, patients, practitioners, roles, appointment.NewFacts(appointmentRepo))
 	consultAPI, consultStream, documents, signatures := newConsultRecord(consultPorts{pool: pool, rdb: rdb, audit: audit, tx: tx, encounters: encounters, consents: consents, clinics: clinics, jobs: jobs, files: files, kek: kek, drafter: drafter, appointments: appointments}, appointmentCaller(accounts, patients), fhirBase, log)
-	// Plan visit-close: the finish of an in-person visit asks for its signed report, and a status set by hand for the
-	// visit's state; both services exist only once the documents are built on the encounters.
-	encounters.Reports, appointments.InPerson = documents, encounters
 	questionnaireAPI, streams, timeline := questionnaireRoutes(questionnairePorts{
 		pool: pool, audit: audit, tx: tx, jobs: jobs, roles: roles, clinics: clinics, accounts: accounts, appointments: appointments, patients: patients, encounters: encounters,
 		store: binary.NewS3Store(&http.Client{Timeout: binary.UploadDeadline}, files.Endpoint, files.Region, files.Bucket, files.AccessKeyID, files.SecretAccessKey, s3PageSize),
@@ -357,6 +354,9 @@ func newConsultRecord(p consultPorts, caller func(ctx context.Context) (appointm
 		Audit:      p.audit, Tx: p.tx, Clock: clock.System{}, KEK: p.kek, Log: log, Tagger: terms,
 		Accounts: p.appointments, // a patient the clinic registered gets no e-mail (clinic-cms W1)
 	})
+	// Plan visit-close: the finish of an in-person visit asks for its signed report, and a status set by hand for the
+	// visit's state; both exist only once the documents are built on the encounters.
+	p.encounters.Reports, p.appointments.InPerson = documents, p.encounters
 	suggestions := suggestion.NewService(suggestion.Ports{
 		Repo: suggestion.NewPostgresRepository(p.pool), Encounters: p.encounters, Consents: p.consents, Records: transcripts,
 		Publisher: suggestion.NewRedisPublisher(p.rdb), Audit: p.audit, Tx: p.tx,

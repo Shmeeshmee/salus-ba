@@ -117,6 +117,7 @@ part 'model/clinic_profile_translation.dart';
 part 'model/clinic_setup.dart';
 part 'model/clinic_waitlist.dart';
 part 'model/clinic_waitlist_entry.dart';
+part 'model/close_visit_request.dart';
 part 'model/command_error.dart';
 part 'model/command_error_message.dart';
 part 'model/confirm_request.dart';

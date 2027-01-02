@@ -100,9 +100,9 @@ func TestHandler_TheCorrectionWindowClosed(t *testing.T) {
 	}
 }
 
-// An in-person visit's refusals have their codes (plan visit-close, decisions 5 and 8).
+// A no-show of an in-person visit already started has its code (plan visit-close, decision 5).
 func TestHandler_InPersonVisitRefusals(t *testing.T) {
-	for err, want := range map[error]string{appointment.ErrVisitStarted: "visit_started", appointment.ErrReportRequired: "report_required"} {
+	for err, want := range map[error]string{appointment.ErrVisitStarted: "visit_started"} {
 		svc := &stubAppointments{err: err}
 		rec := serveAppt(t, svc, as(pract), &bytes.Buffer{}, http.MethodPost, "/appointments/"+apptA+"/status", `{"status":"noshow"}`)
 		if body := `{"error":"` + want + `"}` + "\n"; rec.Code != http.StatusConflict || rec.Body.String() != body {

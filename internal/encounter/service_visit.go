@@ -96,8 +96,8 @@ func (s *Service) FinishVisit(ctx context.Context, c appointment.Caller, appoint
 // CloseVisit finishes the in-person visit of the appointment id now without its signed report, with the reason and,
 // for other, its note of 1 to MaxClosedNote characters (trimmed), as FinishVisit does otherwise (plan visit-close,
 // decision 2): audited, the appointment fulfilled, idempotent (a finished visit keeps what it has, reason or none).
-// The report can still be signed after. Refusals, audited without an entity: ErrInvalidReason (before anything is
-// read), ErrForbidden, ErrNotFound, ErrNotInPerson, ErrNotStarted.
+// The report can still be signed after. Refusals, audited without an entity: ErrForbidden, ErrNotFound, ErrNotInPerson,
+// then ErrInvalidReason, ErrNotStarted.
 func (s *Service) CloseVisit(ctx context.Context, c appointment.Caller, appointmentID string, reason ClosedReason, note string) (Encounter, error) {
 	note = strings.TrimSpace(note)
 	invalid := ErrInvalidReason
@@ -113,8 +113,8 @@ func (s *Service) CloseVisit(ctx context.Context, c appointment.Caller, appointm
 // finisher finishes the in-progress, locked encounter e of a visit, and gives it and whether it changed, or a refusal.
 type finisher func(ctx context.Context, e Encounter) (Encounter, bool, error)
 
-// end ends the in-person visit of the appointment id with finish in a transaction, unless invalid refuses it first;
-// op names the operation in an error.
+// end ends the in-person visit of the appointment id with finish in a transaction, unless the caller may not or
+// invalid refuses it; op names the operation in an error.
 func (s *Service) end(ctx context.Context, c appointment.Caller, appointmentID, op string, invalid error, finish finisher) (Encounter, error) {
 	var out Encounter
 	var refused error
@@ -138,13 +138,12 @@ func (s *Service) end(ctx context.Context, c appointment.Caller, appointmentID, 
 // endVisit is end in its transaction, audited but for a refusal. The encounter stays locked from its read to the
 // commit, so that a finish and a close at once give one result: the second finds it finished.
 func (s *Service) endVisit(ctx context.Context, c appointment.Caller, appointmentID string, invalid error, finish finisher) (Encounter, error) {
-	if invalid != nil {
-		return Encounter{}, invalid
-	}
 	_, existing, err := s.visit(ctx, c, appointmentID, false)
 	switch {
 	case err != nil:
 		return Encounter{}, err
+	case invalid != nil: // only the visit's practitioner learns that the request was invalid
+		return Encounter{}, invalid
 	case existing.ID == "":
 		return Encounter{}, ErrNotStarted
 	case existing.Status == StatusFinished:
@@ -193,22 +192,18 @@ func (s *Service) visit(ctx context.Context, c appointment.Caller, id string, co
 	return att, e, err
 }
 
-// VisitState tells whether the visit of the appointment id was started (it has an encounter) and whether its visit
-// report is signed, read in the caller's transaction and scope, unaudited: for the appointment's status rules (plan
-// visit-close, decisions 5 and 8), which decide and audit themselves.
+// VisitState tells whether the visit of the appointment id was started (it has an encounter), read in the caller's
+// transaction and scope, unaudited: for the appointment's status rule (plan visit-close, decision 5), which decides and
+// audits itself.
 func (s *Service) VisitState(ctx context.Context, appointmentID string) (appointment.VisitState, error) {
-	e, err := s.existing(ctx, appointmentID)
+	_, err := s.existing(ctx, appointmentID)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return appointment.VisitState{}, nil
 	case err != nil:
 		return appointment.VisitState{}, fmt.Errorf("encounter: visit state: %w", err)
 	}
-	signed, err := s.Reports.VisitReportSigned(ctx, e.ID)
-	if err != nil {
-		return appointment.VisitState{}, fmt.Errorf("encounter: visit state: %w", err)
-	}
-	return appointment.VisitState{Started: true, ReportSigned: signed}, nil
+	return appointment.VisitState{Started: true}, nil
 }
 
 // existing gives the appointment's encounter the scope shows, or ErrNotFound.

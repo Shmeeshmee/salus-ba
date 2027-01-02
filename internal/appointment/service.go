@@ -157,11 +157,11 @@ type Ports struct {
 	// readable in Redis.
 	SelfService SelfServiceRepository
 	Limiter     LinkLimiter
-	LinkURL     string // the base of Tokens' links
-	LinkKey     []byte
 	// InPerson tells whether an in-person visit started and its report is signed, for SetStatus: needed only by the
 	// api's Service.
 	InPerson InPersonVisits
+	LinkURL  string // the base of Tokens' links
+	LinkKey  []byte
 }
 
 // Service holds the appointment rules (SPEC.md "Booking rules", "Who may do what with an appointment"). A

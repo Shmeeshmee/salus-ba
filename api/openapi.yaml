@@ -1411,7 +1411,8 @@ paths:
           description: >-
             `appointment_not_started`: the start has not passed; `appointment_closed`: the appointment is no
             longer booked (and the request is not a correction); `correction_window_closed`: a correction more than
-            30 days after the start.
+            30 days after the start; `visit_started`: a no-show (or a correction into one) of an in-person visit
+            already started, which is closed with a reason instead (plan visit-close).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -9069,9 +9070,10 @@ paths:
       x-salus-package: vrec-1.1
       summary: Finish an in-person visit
       description: >-
-        Finishes the in-person visit's encounter and marks the appointment fulfilled. Repeating it returns the
-        finished encounter. For the appointment's practitioner. Built in package 1.1 of plan visit-record. Audited,
-        also when refused.
+        Finishes the in-person visit's encounter and marks the appointment fulfilled, once its visit report is signed;
+        without one, close it with a reason (POST .../visit/close). Repeating it returns the finished encounter, as a
+        close left it. For the appointment's practitioner. Built in package 1.1 of plan visit-record, the report's
+        rule in plan visit-close. Audited, also when refused.
       tags: [appointments]
       security:
         - sessionCookie: []
@@ -9082,6 +9084,60 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/VisitEncounter"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: "`forbidden`: anyone but the appointment's practitioner."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: "`not_found`: no such appointment the caller may see."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: >-
+            `not_in_person`: a video visit; `not_started`: the visit has not been started; `report_required`: its
+            visit report is not signed.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /clinic/appointments/{id}/visit/close:
+    post:
+      operationId: closeVisit
+      x-salus-package: vclose-1.1
+      summary: Close an in-person visit without a report
+      description: >-
+        Finishes the in-person visit's encounter without a signed visit report, with a reason: `patient_left`, or
+        `other` with a note of 1 to 200 characters (trimmed). The appointment is marked fulfilled, as a finish does.
+        The report can still be signed after; the reason stays. Repeating it, or a finish after it, returns the
+        finished encounter unchanged. For the appointment's practitioner. Plan visit-close, package 1.1. Audited, also
+        when refused.
+      tags: [appointments]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AppointmentID"
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CloseVisitRequest"}
+      responses:
+        "200":
+          $ref: "#/components/responses/VisitEncounter"
+        "400":
+          description: >-
+            `invalid_reason`: no or an unknown reason, a note with `patient_left`, a note of `other` that is empty or
+            over 200 characters, or a body that is not the request.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "403":
@@ -12468,7 +12524,23 @@ components:
           enum: [in-progress, finished]
         periodStart: {type: string, format: date-time}
         periodEnd: {type: string, format: date-time, description: Absent while in progress.}
+        closedReason:
+          type: string
+          enum: [patient_left, other]
+          description: >-
+            Why the in-person visit was closed without its signed report; absent otherwise. Part of the clinical
+            record: sent to the visit's practitioner only, never to the desk, the patient or another clinic.
+        closedNote: {type: string, minLength: 1, maxLength: 200, description: The note of the reason other; absent otherwise.}
         versionId: {type: integer, format: int32}
+    CloseVisitRequest:
+      type: object
+      description: Why an in-person visit is closed without its signed report.
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          enum: [patient_left, other]
+        note: {type: string, maxLength: 200, description: "Required with other (1 to 200 characters), absent with patient_left."}
     VisitDiagnosis:
       type: object
       description: >-

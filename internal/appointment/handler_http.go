@@ -247,8 +247,7 @@ var errorCodes = []struct {
 	{ErrNotReschedulable, "not_reschedulable", http.StatusConflict},
 	{ErrPaymentDeclined, "payment_declined", http.StatusConflict},
 	{ErrCorrectionWindowClosed, "correction_window_closed", http.StatusConflict},
-	{ErrVisitStarted, "visit_started", http.StatusConflict},     // plan visit-close, decision 5
-	{ErrReportRequired, "report_required", http.StatusConflict}, // decision 8
+	{ErrVisitStarted, "visit_started", http.StatusConflict}, // plan visit-close, decision 5
 }
 
 func (h *HTTPHandler) writeError(w http.ResponseWriter, r *http.Request, err error) {
