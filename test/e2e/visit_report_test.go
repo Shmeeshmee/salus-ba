@@ -4,6 +4,7 @@ package e2e_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -17,11 +18,11 @@ import (
 // The MKB-10 list (assets/mkb10) is loaded once per run, before the first journey's clinic, with salusctl as the
 // operator loads it (make mkb10-import): the diagnosis picker of the documents and of the visit report searches it.
 var mkb10Load = sync.OnceValues(func() (string, error) {
-	out, err := exec.Command(mkb10Salusctl, "mkb10", "import", "-source", mkb10Source, "-licence", mkb10Licence, "../../assets/mkb10/mkb10.csv").CombinedOutput()
+	out, err := exec.CommandContext(context.Background(), mkb10Salusctl, "mkb10", "import", "-source", mkb10Source, "-licence", mkb10Licence, "../../assets/mkb10/mkb10.csv").CombinedOutput()
 	if err != nil {
 		return string(out), err
 	}
-	more, err := exec.Command(mkb10Salusctl, "mkb10", "import-synonyms", "../../assets/mkb10/synonyms.csv").CombinedOutput()
+	more, err := exec.CommandContext(context.Background(), mkb10Salusctl, "mkb10", "import-synonyms", "../../assets/mkb10/synonyms.csv").CombinedOutput()
 	return string(out) + string(more), err
 })
 

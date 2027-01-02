@@ -59,6 +59,7 @@ function Finder({ api, mine, single, onChoose }: FinderProps) {
   const [text, setText] = useState('')
   const [active, setActive] = useState(0)
   const [browsing, setBrowsing] = useState(false)
+  const [browsed, setBrowsed] = useState<string>()
   const children = useChildren(api)
   const input = useRef<HTMLInputElement>(null)
   const answer = useSearch(api, text, () => {
@@ -67,6 +68,8 @@ function Finder({ api, mine, single, onChoose }: FinderProps) {
   })
   const q = text.trim()
   const rows = q === '' ? startRows(mine, single, (k) => t(`diagnosis.${k}`)) : answer.name === 'found' ? rowsOf(answer.codes, children.open) : []
+  // The source is named wherever titles show: from the caller's own codes, else from a search's or a browse's.
+  const source = mine.source ?? (answer.name === 'found' ? answer.codes[0]?.source : undefined) ?? browsed
 
   function choose(row: Row) {
     if (row.code) mine.remember(row.code)
@@ -126,10 +129,10 @@ function Finder({ api, mine, single, onChoose }: FinderProps) {
         <button type="button" className="quiet" aria-pressed={browsing} onClick={() => setBrowsing((b) => !b)}>
           {t('diagnosis.browse')}
         </button>
-        {mine.source && <TipTag className="diagnosis-source" label="MKB-10" tip={t('diagnosis.source', { source: mine.source })} />}
+        {source && <TipTag className="diagnosis-source" label="MKB-10" tip={t('diagnosis.source', { source })} />}
       </div>
       {browsing ? (
-        <Browse api={api} onChoose={(c) => choose({ key: c.code, depth: 0, code: c })} />
+        <Browse api={api} onSource={setBrowsed} onChoose={(c) => choose({ key: c.code, depth: 0, code: c })} />
       ) : (
         <>
           {answer.name === 'failed' && q !== '' && <Alert message={t('diagnosis.failed')} />}
@@ -273,7 +276,7 @@ function Marked({ text, query }: { text: string; query: string }): ReactNode {
 type Place = { name: 'chapters'; chapters: Chapter[] } | { name: 'chapter'; chapter: Chapter; codes: Code[] } | { name: 'loading' } | { name: 'failed' }
 
 // Browse goes through the list without typing: the chapters, a chapter's three-place codes, a code's four-place ones.
-function Browse({ api, onChoose }: { api: ApiClient; onChoose: (c: Code) => void }) {
+function Browse({ api, onSource, onChoose }: { api: ApiClient; onSource: (source: string) => void; onChoose: (c: Code) => void }) {
   const t = useT()
   const { language } = useLanguage()
   const [place, setPlace] = useState<Place>({ name: 'loading' })
@@ -283,6 +286,8 @@ function Browse({ api, onChoose }: { api: ApiClient; onChoose: (c: Code) => void
     setPlace({ name: 'loading' })
     const res = await attempt(api.GET('/terminology/diagnoses/browse', { params: { query: chapter ? { chapter: chapter.number } : {} } }))
     if (!res.ok) return setPlace({ name: 'failed' })
+    const source = res.data.diagnoses?.[0]?.source
+    if (source) onSource(source)
     setPlace(chapter ? { name: 'chapter', chapter, codes: res.data.diagnoses ?? [] } : { name: 'chapters', chapters: res.data.chapters ?? [] })
   }
   useEffect(() => {

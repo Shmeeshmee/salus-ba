@@ -33,7 +33,7 @@ export function toDiagnosis(v: VisitDiagnosis): Diagnosis {
   return { code: v.code || undefined, text: v.text ?? '', detail: v.detail ?? '', provisional: !!v.provisional }
 }
 
-function fromDiagnosis(d: Diagnosis): VisitDiagnosis {
+export function fromDiagnosis(d: Diagnosis): VisitDiagnosis {
   const out: VisitDiagnosis = {}
   if (d.code) out.code = d.code
   if (d.text.trim()) out.text = d.text

@@ -3,10 +3,11 @@ import { newApiClient, type ApiClient } from './api/client'
 import { attempt } from './api/result'
 import { DiagnosisUnconfirmed, SignRefused, TranscriptionDeclined, type ConsultActions, type ConsultMessage, type DocumentTerms, type DraftEvent, type DraftField, type Template } from './consult'
 import { DiagnosisPicker } from './DiagnosisPicker'
-import { names } from './diagnosis'
+import { names, type Diagnosis } from './diagnosis'
 import { useLanguage, useT } from './i18n/useT'
 import { TermTextLines } from './terminology/Explain'
 import { Alert, Confirm } from './ui'
+import { fromDiagnosis, toDiagnosis } from './visitReport'
 
 type Props = {
   appointmentId: string
@@ -47,6 +48,8 @@ export function Documents({ appointmentId, drafts, dispatch, actions, onSources,
   // confirmed are the codes the practitioner confirmed, by draft, then by field key: a field is confirmed while its
   // value is the one confirmed, so a code that changes under the tick (a live update) is not.
   const [confirmed, setConfirmed] = useState<Record<string, Record<string, string>>>({})
+  // picked are the diagnoses fields' lists (a visit report's) as the practitioner chose them, by draft, then by key.
+  const [picked, setPicked] = useState<Record<string, Record<string, Diagnosis[]>>>({})
   // asked are the coded fields of a draft a sign found unconfirmed, blocked here or refused by the server.
   const [asked, setAsked] = useState<{ draft: string; keys: string[] }>()
   const [asking, setAsking] = useState<Asking>()
@@ -83,6 +86,7 @@ export function Documents({ appointmentId, drafts, dispatch, actions, onSources,
     if (current) {
       setEdits((e) => without(e, current.draft_id))
       setConfirmed((c) => without(c, current.draft_id))
+      setPicked((p) => without(p, current.draft_id))
     }
     setWaiting(template.id)
     try {
@@ -99,12 +103,17 @@ export function Documents({ appointmentId, drafts, dispatch, actions, onSources,
     setError(undefined)
     try {
       const values = d.fields.map((f) =>
-        coded.has(f.key) ? { key: f.key, value: valueOf(d, f), confirmed: confirmed[d.draft_id]?.[f.key] === valueOf(d, f) } : { key: f.key, value: valueOf(d, f) },
+        listed.has(f.key)
+          ? { key: f.key, value: '', diagnoses: listOf(d, f).map(fromDiagnosis) }
+          : coded.has(f.key)
+            ? { key: f.key, value: valueOf(d, f), confirmed: confirmed[d.draft_id]?.[f.key] === valueOf(d, f) }
+            : { key: f.key, value: valueOf(d, f) },
       )
       const signed = await actions.sign(d, values)
       dispatch({ type: 'draft', version: 1, payload: signed })
       setEdits((e) => without(e, d.draft_id))
       setConfirmed((c) => without(c, d.draft_id))
+      setPicked((p) => without(p, d.draft_id))
     } catch (e) {
       if (e instanceof SignRefused) setRefused(e.keys)
       else if (e instanceof DiagnosisUnconfirmed) {
@@ -121,14 +130,19 @@ export function Documents({ appointmentId, drafts, dispatch, actions, onSources,
   const labels = new Map(template?.fields.map((f) => [f.key, f.label]))
   const own = (draft && edits[draft.draft_id]) ?? {}
   const valueOf = (d: DraftEvent, f: DraftField) => edits[d.draft_id]?.[f.key] ?? f.value
-  const blank = (f: DraftField) => (own[f.key] ?? f.value).trim() === ''
+  // listed are the diagnoses fields (a visit report's): the picker's list, never a text, and no confirmation to tick.
+  const listed = new Set(template?.fields.filter((f) => f.type === 'diagnoses').map((f) => f.key))
+  const ownList = (draft && picked[draft.draft_id]) ?? {}
+  const listOf = (d: DraftEvent, f: DraftField) => picked[d.draft_id]?.[f.key] ?? (f.diagnoses ?? []).map(toDiagnosis)
+  const blank = (f: DraftField) =>
+    listed.has(f.key) ? !(ownList[f.key] ?? (f.diagnoses ?? []).map(toDiagnosis)).some((x) => x.code || x.text.trim()) : (own[f.key] ?? f.value).trim() === ''
   const required = new Set([...(template?.fields.filter((f) => f.required).map((f) => f.key) ?? []), ...refused])
   // unfilled are the required fields of the draft still empty: they block a sign.
   const unfilled = new Set(draft?.fields.filter((f) => required.has(f.key) && blank(f)).map((f) => f.key))
   const shownUnfilled = new Set([...unfilled].filter((k) => refused.includes(k)))
   const askedHere = draft && asked?.draft === draft.draft_id ? asked.keys : []
   // coded are the diagnosis fields: the template's, and any the server named as one (a template changed since).
-  const coded = new Set([...(template?.fields.filter((f) => f.type === 'coded').map((f) => f.key) ?? []), ...askedHere])
+  const coded = new Set([...(template?.fields.filter((f) => f.type === 'coded').map((f) => f.key) ?? []), ...askedHere.filter((k) => !listed.has(k))])
   const isConfirmed = (f: DraftField) => draft !== undefined && confirmed[draft.draft_id]?.[f.key] === valueOf(draft, f)
   // unconfirmed are the filled coded fields of the draft not confirmed at their value: they block a sign.
   const unconfirmed = new Set(draft?.fields.filter((f) => coded.has(f.key) && !blank(f) && !isConfirmed(f)).map((f) => f.key))
@@ -143,7 +157,7 @@ export function Documents({ appointmentId, drafts, dispatch, actions, onSources,
       setAsked({ draft: draft.draft_id, keys: [...unconfirmed] })
       return
     }
-    if (a === 'regenerate' && Object.keys(own).length === 0) return void generate()
+    if (a === 'regenerate' && Object.keys(own).length === 0 && Object.keys(ownList).length === 0) return void generate()
     setAsking(a)
   }
 
@@ -180,7 +194,7 @@ export function Documents({ appointmentId, drafts, dispatch, actions, onSources,
           {t('consultation.live.generating')}
         </p>
       )}
-      {draft?.status === 'final' && <Signed draft={draft} labels={labels} actions={actions} />}
+      {draft?.status === 'final' && <Signed draft={draft} labels={labels} listed={listed} actions={actions} />}
       {draft && draft.status !== 'final' && (
         <>
           <p className="note">{t('consultation.live.draftNote')}</p>
@@ -189,9 +203,14 @@ export function Documents({ appointmentId, drafts, dispatch, actions, onSources,
               key={f.key}
               field={f}
               label={labels.get(f.key) ?? f.key}
-              edited={own[f.key]}
+              edited={listed.has(f.key) ? (ownList[f.key] ? '' : undefined) : own[f.key]}
               invalid={shownUnfilled.has(f.key) || shownUnconfirmed.has(f.key)}
               code={coded.has(f.key) ? { api, patientId, disabled: busy } : undefined}
+              list={
+                listed.has(f.key)
+                  ? { value: listOf(draft, f), api, patientId, disabled: busy, onChange: (d) => setPicked((p) => ({ ...p, [draft.draft_id]: { ...p[draft.draft_id], [f.key]: d } })) }
+                  : undefined
+              }
               confirm={
                 coded.has(f.key) && !blank(f)
                   ? { checked: isConfirmed(f), onChange: (v) => setConfirmed((c) => withCode(c, draft.draft_id, f.key, v ? valueOf(draft, f) : undefined)) }
@@ -300,6 +319,8 @@ type FieldProps = {
   invalid: boolean
   // code makes the field a coded one (a diagnosis): the picker with one code in place of the text box.
   code?: { api: ApiClient; patientId: string; disabled: boolean }
+  // list makes the field a diagnoses one (a visit report's): the picker with any number of diagnoses, the first main.
+  list?: { value: Diagnosis[]; api: ApiClient; patientId: string; disabled: boolean; onChange: (d: Diagnosis[]) => void }
   // confirm is the confirmation of a filled coded field (a diagnosis code); absent for any other field.
   confirm?: { checked: boolean; onChange: (checked: boolean) => void }
   onEdit: (value: string) => void
@@ -309,7 +330,7 @@ type FieldProps = {
 // FieldEdit is one field of the draft. Once the practitioner types in it, its sources and its flag no longer
 // describe it, so both go.
 // invalid marks a required field a sign found empty, or a diagnosis code it found unconfirmed.
-function FieldEdit({ field, label, edited, invalid, code, confirm, onEdit, onSources }: FieldProps) {
+function FieldEdit({ field, label, edited, invalid, code, list, confirm, onEdit, onSources }: FieldProps) {
   const t = useT()
   const id = useId()
   const value = edited ?? field.value
@@ -317,12 +338,16 @@ function FieldEdit({ field, label, edited, invalid, code, confirm, onEdit, onSou
   const missing = edited === undefined && field.missing
   return (
     <div className={missing ? 'draft-field missing' : 'draft-field'}>
-      {code ? (
+      {code || list ? (
         <div role="group" aria-labelledby={`${id}-label`} aria-invalid={invalid || undefined} aria-describedby={missing ? `${id}-flag` : undefined}>
           <span id={`${id}-label`} className="label">
             {label}
           </span>
-          <CodeEdit value={value} {...code} onEdit={onEdit} />
+          {list ? (
+            <DiagnosisPicker value={list.value} onChange={list.onChange} patientId={list.patientId} api={list.api} disabled={list.disabled} max={Number.POSITIVE_INFINITY} />
+          ) : (
+            code && <CodeEdit value={value} {...code} onEdit={onEdit} />
+          )}
         </div>
       ) : (
         <>
@@ -397,7 +422,7 @@ function CodeEdit({ value, api, patientId, disabled, onEdit }: CodeProps) {
 
 // Signed is a signed draft, read only, with its explained terms (SAL-13) marked once they are read: an overlay, the
 // fields are shown as they were signed. Without the terms (not read yet, or not readable) they are plain text.
-function Signed({ draft, labels, actions }: { draft: DraftEvent; labels: Map<string, string>; actions: ConsultActions }) {
+function Signed({ draft, labels, listed, actions }: { draft: DraftEvent; labels: Map<string, string>; listed: Set<string>; actions: ConsultActions }) {
   const t = useT()
   const [terms, setTerms] = useState<DocumentTerms>()
   useEffect(() => {
@@ -419,7 +444,15 @@ function Signed({ draft, labels, actions }: { draft: DraftEvent; labels: Map<str
           <div key={f.key}>
             <dt>{labels.get(f.key) ?? f.key}</dt>
             <dd>
-              <TermTextLines text={f.value} lines={lines.get(f.key)} />
+              {listed.has(f.key) ? (
+                <ul className="rows">
+                  {(f.diagnoses ?? []).map((d, i) => (
+                    <li key={i}>{[d.code, d.text].filter(Boolean).join(' ')}</li>
+                  ))}
+                </ul>
+              ) : (
+                <TermTextLines text={f.value} lines={lines.get(f.key)} />
+              )}
             </dd>
           </div>
         ))}

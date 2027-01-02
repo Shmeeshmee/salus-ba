@@ -480,6 +480,41 @@ describe('Documents: diagnosis codes', () => {
     expect(await screen.findByRole('checkbox', { name: 'I confirm this diagnosis code' })).toBeTruthy()
     expect(screen.getByRole('group', { name: 'Placeholder diagnosis' })).toBeTruthy()
   })
+
+  // The visit report of a video visit (SPEC decision 1): its diagnoses field is the picker's list, signed as such.
+  it('signs the diagnoses of a visit report chosen with the picker, and blocks the sign while there are none', async () => {
+    const report: Template = {
+      id: 'd1000000-0000-4000-8000-000000000004',
+      title: 'Placeholder visit report',
+      language: 'en',
+      fields: [{ key: 'diagnoses', label: 'Placeholder diagnoses', required: true, type: 'diagnoses' }],
+    }
+    const fake = fakeLive()
+    const acts = fakeActions({ templates: [report] })
+    const list = fakeFetch({
+      'GET /me/diagnoses': () => Response.json({ favourites: [], recent: [], patient: [] }),
+      'GET /terminology/diagnoses': (r) => Response.json({ diagnoses: found[new URL(r.url).searchParams.get('q') ?? ''] ?? [] }),
+    })
+    renderInLanguage(<Coded fake={fake} actions={acts.actions} api={newApiClient(list.fetch)} />, 'en')
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Template' }), { target: { value: report.id } })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    await act(async () => void acts.answer(draft({ template_id: report.id, fields: [{ key: 'diagnoses', value: '', missing: true }] })))
+    const group = await screen.findByRole('group', { name: 'Placeholder diagnoses' })
+    expect(screen.queryByRole('textbox', { name: 'Placeholder diagnoses' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(group.getAttribute('aria-invalid')).toBe('true')
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search the MKB-10 list by code or name' }), { target: { value: 'astma' } })
+    fireEvent.click(await screen.findByRole('option', { name: 'J45.0 Placeholder asthma' }))
+    await waitFor(() => expect(chosen()).toContain('J45.0'))
+    expect(screen.queryByRole('checkbox', { name: 'I confirm this diagnosis code' })).toBeNull()
+    signNow()
+    await screen.findByText('Signed. This document is final.')
+    expect(acts.signed[0][2]).toEqual([{ key: 'diagnoses', value: '', diagnoses: [{ code: 'J45.0', text: 'Placeholder asthma' }] }])
+    expect(screen.getByText('J45.0 Placeholder asthma')).toBeTruthy()
+  })
 })
 
 // ADR 0014 "No AI": the allergy warning is shown above the drafting editor and never sent. The drafting runs

@@ -209,6 +209,22 @@ describe('DiagnosisPicker', () => {
     const tag = screen.getByText('MKB-10')
     expect(document.getElementById(tag.getAttribute('aria-describedby')!)?.textContent).toBe('The MKB-10 list from Batut.')
   })
+
+  it('names the source from a search or a browse when the caller has no favourites or recent codes yet', async () => {
+    const empty = routes({ 'GET /me/diagnoses': () => Response.json({ favourites: [], recent: [], patient: [] }) })
+    const sourceTip = () => document.getElementById(screen.getByText('MKB-10').getAttribute('aria-describedby')!)?.textContent
+    const { box } = renderPicker({ routes: empty })
+    type(box(), 'cist')
+    await screen.findByRole('option', { name: /L72 / })
+    expect(sourceTip()).toBe('The MKB-10 list from Batut.')
+    cleanup()
+
+    renderPicker({ routes: empty })
+    fireEvent.click(screen.getByRole('button', { name: 'Browse' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Bolesti kože/ }))
+    await screen.findByRole('button', { name: /L72 Folikularne/ })
+    expect(sourceTip()).toBe('The MKB-10 list from Batut.')
+  })
 })
 
 describe('highlight', () => {
