@@ -93,6 +93,7 @@ Class | Method | HTTP request | Description
 *AppointmentsApi* | [**listAppointmentChanges**](doc//AppointmentsApi.md#listappointmentchanges) | **GET** /appointments/{id}/changes | An appointment's history
 *AppointmentsApi* | [**listNoShowFlags**](doc//AppointmentsApi.md#listnoshowflags) | **GET** /clinic/noshow-flags | Repeat no-show flags beside the calendar's appointments
 *AppointmentsApi* | [**markArrived**](doc//AppointmentsApi.md#markarrived) | **POST** /clinic/appointments/{id}/arrive | The patient arrived at the desk
+*AppointmentsApi* | [**readVisit**](doc//AppointmentsApi.md#readvisit) | **GET** /clinic/appointments/{id}/visit | Read an in-person visit's outcome
 *AppointmentsApi* | [**rescheduleAppointment**](doc//AppointmentsApi.md#rescheduleappointment) | **POST** /appointments/{id}/reschedule | The patient moves their appointment to another free slot of the same practitioner role
 *AppointmentsApi* | [**rescheduleForPatient**](doc//AppointmentsApi.md#rescheduleforpatient) | **POST** /clinic/appointments/{id}/reschedule | Move a patient's visit to another slot
 *AppointmentsApi* | [**setAppointmentSettings**](doc//AppointmentsApi.md#setappointmentsettings) | **PUT** /clinic/appointment-settings | Replace the admin's clinic's appointment settings
@@ -617,6 +618,7 @@ Class | Method | HTTP request | Description
  - [VisitDiagnosis](doc//VisitDiagnosis.md)
  - [VisitEncounter](doc//VisitEncounter.md)
  - [VisitMode](doc//VisitMode.md)
+ - [VisitOutcome](doc//VisitOutcome.md)
  - [WaitlistEntry](doc//WaitlistEntry.md)
  - [WaitlistEntryList](doc//WaitlistEntryList.md)
  - [WaitlistOffer](doc//WaitlistOffer.md)

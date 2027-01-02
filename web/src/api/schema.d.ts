@@ -4140,7 +4140,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read an in-person visit's outcome
+         * @description The state of the in-person visit, the reason it was closed without its signed visit report, and whether the report is signed; nothing of the report. For the appointment's practitioner and the clinic's administrator; reception, the patient and anyone else never receive the reason. Plan visit-close, package 1.3. Audited as a read of the encounter, also when refused.
+         */
+        get: operations["readVisit"];
         put?: never;
         /**
          * Start an in-person visit
@@ -6310,7 +6314,7 @@ export interface components {
              */
             periodEnd?: string;
             /**
-             * @description Why the in-person visit was closed without its signed report; absent otherwise. Part of the clinical record: sent to the visit's practitioner only, never to the desk, the patient or another clinic.
+             * @description Why the in-person visit was closed without its signed report; absent otherwise. Part of the clinical record: sent to the visit's practitioner only (the clinic's administrator reads it in VisitOutcome), never to the desk, the patient or another clinic.
              * @enum {string}
              */
             closedReason?: "patient_left" | "other";
@@ -6318,6 +6322,20 @@ export interface components {
             closedNote?: string;
             /** Format: int32 */
             versionId: number;
+        };
+        /** @description What the visit's practitioner and the clinic's administrator read of an in-person visit: its state, the reason it was closed without its signed report, and whether the report is signed. Nothing of the report. */
+        VisitOutcome: {
+            /** @enum {string} */
+            status: "in-progress" | "finished";
+            /**
+             * @description Why the visit was closed without its signed report; absent otherwise. Part of the clinical record.
+             * @enum {string}
+             */
+            closedReason?: "patient_left" | "other";
+            /** @description The note of the reason other; absent otherwise. */
+            closedNote?: string;
+            /** @description The visit report is signed (also after a close). */
+            reportSigned: boolean;
         };
         /** @description Why an in-person visit is closed without its signed report. */
         CloseVisitRequest: {
@@ -18177,6 +18195,57 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             /** @description `profile_required`: a staff account, or a patient with no profile yet. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    readVisit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["AppointmentID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The visit's outcome; not to be stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitOutcome"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `forbidden`: anyone but the appointment's practitioner and the clinic's administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found`: no such appointment the caller may see, or its visit has not been started. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_in_person`: a video visit. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

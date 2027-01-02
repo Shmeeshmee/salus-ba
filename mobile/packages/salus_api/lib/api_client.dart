@@ -798,6 +798,8 @@ class ApiClient {
           return VisitEncounter.fromJson(value);
         case 'VisitMode':
           return VisitModeTypeTransformer().decode(value);
+        case 'VisitOutcome':
+          return VisitOutcome.fromJson(value);
         case 'WaitlistEntry':
           return WaitlistEntry.fromJson(value);
         case 'WaitlistEntryList':

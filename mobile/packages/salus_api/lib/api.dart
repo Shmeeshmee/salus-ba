@@ -351,6 +351,7 @@ part 'model/verify_signup_request.dart';
 part 'model/visit_diagnosis.dart';
 part 'model/visit_encounter.dart';
 part 'model/visit_mode.dart';
+part 'model/visit_outcome.dart';
 part 'model/waitlist_entry.dart';
 part 'model/waitlist_entry_list.dart';
 part 'model/waitlist_offer.dart';

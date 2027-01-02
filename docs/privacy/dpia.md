@@ -3245,6 +3245,27 @@ browsing the list are not audited, and the search text is not logged or stored.
 
 **Retention.** Kept while the role exists, deleted with it; restricted while the role is inactive.
 
+### A visit closed with a reason (migration 00089, `docs/visit-close`, ADR 0018)
+
+**Processing added.** `encounter.closed_reason` (`patient_left` or `other`) and `encounter.closed_note` (1 to 200
+characters, only with `other`): why an in-person visit was finished without its signed report. The note is free text
+and may hold health data.
+
+**Purpose and lawful basis.** The clinical record of the visit (Art. 9(2)(h)), as the encounter.
+
+**Necessity and minimisation.** A fixed reason for the common case; free text only for `other`, and short.
+
+**Access.** The visit's practitioner, who closes it, gets the reason with the encounter. The clinic's administrator
+reads it through `GET /clinic/appointments/{id}/visit`: the state, the reason and whether the report is signed,
+nothing of the report. Reception, the patient, another doctor and other clinics are refused (service and handler tests,
+role matrix); the FHIR `Encounter`, the patient's history and the exports meant for the patient leave it out. It is
+never logged, never in an error, metric or job argument.
+
+**Audit.** Closing writes an `AuditEvent` as the practitioner's update; each read of the reason, refusals too, writes
+one as a read of the encounter, in the same transaction.
+
+**Retention.** The encounter's: no rule of its own.
+
 ### Risks and measures
 
 | Risk | Measure |
@@ -3254,6 +3275,7 @@ browsing the list are not audited, and the search text is not logged or stored.
 | A wrong code recorded | The doctor picks each diagnosis and signs; the code is checked by form only, not against the list |
 | A draft diagnosis suggestion or synonym leads to a wrong choice | Synonyms are `draft` until a doctor reviews them; the result shows the code and its official names |
 | Use of the titles is refused | See below |
+| The reason a visit was closed reaches the desk, the patient or another clinic | Only the visit's practitioner and the clinic's administrator get it, decided in the service (tests per viewer); only the visit's own reads select the columns, so the FHIR Encounter and the patient's reads cannot carry it |
 
 ### Open before production
 

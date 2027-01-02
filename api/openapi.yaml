@@ -9025,6 +9025,46 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
   /clinic/appointments/{id}/visit:
+    get:
+      operationId: readVisit
+      x-salus-package: vclose-1.3
+      summary: Read an in-person visit's outcome
+      description: >-
+        The state of the in-person visit, the reason it was closed without its signed visit report, and whether the
+        report is signed; nothing of the report. For the appointment's practitioner and the clinic's administrator;
+        reception, the patient and anyone else never receive the reason. Plan visit-close, package 1.3. Audited as a
+        read of the encounter, also when refused.
+      tags: [appointments]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AppointmentID"
+      responses:
+        "200":
+          description: The visit's outcome; not to be stored.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VisitOutcome"}
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: "`forbidden`: anyone but the appointment's practitioner and the clinic's administrator."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: "`not_found`: no such appointment the caller may see, or its visit has not been started."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: "`not_in_person`: a video visit."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500":
+          $ref: "#/components/responses/InternalError"
     post:
       operationId: startVisit
       x-salus-package: vrec-1.1
@@ -12530,9 +12570,26 @@ components:
           enum: [patient_left, other]
           description: >-
             Why the in-person visit was closed without its signed report; absent otherwise. Part of the clinical
-            record: sent to the visit's practitioner only, never to the desk, the patient or another clinic.
+            record: sent to the visit's practitioner only (the clinic's administrator reads it in VisitOutcome), never
+            to the desk, the patient or another clinic.
         closedNote: {type: string, minLength: 1, maxLength: 200, description: The note of the reason other; absent otherwise.}
         versionId: {type: integer, format: int32}
+    VisitOutcome:
+      type: object
+      description: >-
+        What the visit's practitioner and the clinic's administrator read of an in-person visit: its state, the reason
+        it was closed without its signed report, and whether the report is signed. Nothing of the report.
+      required: [status, reportSigned]
+      properties:
+        status:
+          type: string
+          enum: [in-progress, finished]
+        closedReason:
+          type: string
+          enum: [patient_left, other]
+          description: Why the visit was closed without its signed report; absent otherwise. Part of the clinical record.
+        closedNote: {type: string, minLength: 1, maxLength: 200, description: The note of the reason other; absent otherwise.}
+        reportSigned: {type: boolean, description: The visit report is signed (also after a close).}
     CloseVisitRequest:
       type: object
       description: Why an in-person visit is closed without its signed report.
