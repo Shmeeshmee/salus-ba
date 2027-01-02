@@ -4,6 +4,7 @@ package e2e_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -105,11 +106,21 @@ func TestVisitReport_ThePatientArrivesTheDoctorWritesTheReportWithADiagnosisAndT
 
 	code := findDiagnosis(t, doctor, "apendicitis akuta", "K35") // Appendicitis acuta, misspelled the local way
 	signed := visitDraft{}
-	doctor.mustWith(ifMatch(int(reloaded.VersionID)), http.StatusOK, http.MethodPost, "/drafts/"+report.DraftID+"/sign", map[string]any{"fields": []map[string]any{
+	status, raw := doctor.send(ifMatch(int(reloaded.VersionID)), http.MethodPost, "/drafts/"+report.DraftID+"/sign", map[string]any{"fields": []map[string]any{
 		{"key": "anamnesis", "value": "Placeholder history typed in the e2e journey"},
 		{"key": "status", "value": "Placeholder examination"},
+		{"key": "tests", "value": ""},
 		{"key": "diagnoses", "value": "", "diagnoses": []map[string]any{{"code": code, "detail": "Placeholder detail"}}},
-	}}, &signed)
+		{"key": "therapy", "value": ""},
+		{"key": "follow_up", "value": ""},
+		{"key": "note", "value": ""},
+	}})
+	if status != http.StatusOK {
+		t.Fatalf("POST /drafts/%s/sign = %d %s, want 200", report.DraftID, status, raw)
+	}
+	if err := json.Unmarshal(raw, &signed); err != nil {
+		t.Fatal(err)
+	}
 	if signed.Status != "final" || len(signed.field("diagnoses").Diagnoses) != 1 || signed.field("diagnoses").Diagnoses[0].Code != code {
 		t.Fatalf("the signed report = %+v", signed)
 	}
