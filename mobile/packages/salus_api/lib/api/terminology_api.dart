@@ -16,6 +16,162 @@ class TerminologyApi {
 
   final ApiClient apiClient;
 
+  /// Add a favourite diagnosis
+  ///
+  /// Adds the code to the caller's favourites; adding one already there changes nothing. For practitioners. Built in package 1.8 of plan visit-record.
+  ///
+  /// Note: This method returns the HTTP [Response].
+  ///
+  /// Parameters:
+  ///
+  /// * [String] code (required):
+  ///   An MKB-10 code, e.g. L72.0.
+  ///
+  /// * [String] xSalusCSRF:
+  ///   Sent as `1` by the web app on every write. Required with the session cookie on POST, PUT, PATCH and DELETE (403 `csrf` without it). On the login steps it asks for the session in the cookie instead of the body.
+  Future<Response> addFavouriteDiagnosisWithHttpInfo(
+    String code, {
+    String? xSalusCSRF,
+    Future<void>? abortTrigger,
+  }) async {
+    // ignore: prefer_const_declarations
+    final path = r'/me/diagnoses/favourites/{code}'.replaceAll('{code}', code);
+
+    // ignore: prefer_final_locals
+    Object? postBody;
+
+    final queryParams = <QueryParam>[];
+    final headerParams = <String, String>{};
+    final formParams = <String, String>{};
+
+    if (xSalusCSRF != null) {
+      headerParams[r'X-Salus-CSRF'] = parameterToString(xSalusCSRF);
+    }
+
+    const contentTypes = <String>[];
+
+    return apiClient.invokeAPI(
+      path,
+      'PUT',
+      queryParams,
+      postBody,
+      headerParams,
+      formParams,
+      contentTypes.isEmpty ? null : contentTypes.first,
+      abortTrigger: abortTrigger,
+    );
+  }
+
+  /// Add a favourite diagnosis
+  ///
+  /// Adds the code to the caller's favourites; adding one already there changes nothing. For practitioners. Built in package 1.8 of plan visit-record.
+  ///
+  /// Parameters:
+  ///
+  /// * [String] code (required):
+  ///   An MKB-10 code, e.g. L72.0.
+  ///
+  /// * [String] xSalusCSRF:
+  ///   Sent as `1` by the web app on every write. Required with the session cookie on POST, PUT, PATCH and DELETE (403 `csrf` without it). On the login steps it asks for the session in the cookie instead of the body.
+  Future<void> addFavouriteDiagnosis(
+    String code, {
+    String? xSalusCSRF,
+    Future<void>? abortTrigger,
+  }) async {
+    final response = await addFavouriteDiagnosisWithHttpInfo(
+      code,
+      xSalusCSRF: xSalusCSRF,
+      abortTrigger: abortTrigger,
+    );
+    if (response.statusCode >= HttpStatus.badRequest) {
+      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
+    }
+  }
+
+  /// Browse the MKB-10 list
+  ///
+  /// Without parameters the 22 chapters; with `chapter` its three-place codes; with `parent` a three-place code's four-place codes; each in the source's order. For staff. Not audited: it reads no patient data. Built in package 1.8 of plan visit-record.
+  ///
+  /// Note: This method returns the HTTP [Response].
+  ///
+  /// Parameters:
+  ///
+  /// * [int] chapter:
+  ///
+  /// * [String] parent:
+  ///   A three-place code, e.g. L72.
+  Future<Response> browseDiagnosesWithHttpInfo({
+    int? chapter,
+    String? parent,
+    Future<void>? abortTrigger,
+  }) async {
+    // ignore: prefer_const_declarations
+    final path = r'/terminology/diagnoses/browse';
+
+    // ignore: prefer_final_locals
+    Object? postBody;
+
+    final queryParams = <QueryParam>[];
+    final headerParams = <String, String>{};
+    final formParams = <String, String>{};
+
+    if (chapter != null) {
+      queryParams.addAll(_queryParams('', 'chapter', chapter));
+    }
+    if (parent != null) {
+      queryParams.addAll(_queryParams('', 'parent', parent));
+    }
+
+    const contentTypes = <String>[];
+
+    return apiClient.invokeAPI(
+      path,
+      'GET',
+      queryParams,
+      postBody,
+      headerParams,
+      formParams,
+      contentTypes.isEmpty ? null : contentTypes.first,
+      abortTrigger: abortTrigger,
+    );
+  }
+
+  /// Browse the MKB-10 list
+  ///
+  /// Without parameters the 22 chapters; with `chapter` its three-place codes; with `parent` a three-place code's four-place codes; each in the source's order. For staff. Not audited: it reads no patient data. Built in package 1.8 of plan visit-record.
+  ///
+  /// Parameters:
+  ///
+  /// * [int] chapter:
+  ///
+  /// * [String] parent:
+  ///   A three-place code, e.g. L72.
+  Future<MKB10Browse?> browseDiagnoses({
+    int? chapter,
+    String? parent,
+    Future<void>? abortTrigger,
+  }) async {
+    final response = await browseDiagnosesWithHttpInfo(
+      chapter: chapter,
+      parent: parent,
+      abortTrigger: abortTrigger,
+    );
+    if (response.statusCode >= HttpStatus.badRequest) {
+      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
+    }
+    // When a remote server returns no body with a status of 204, we shall not decode it.
+    // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
+    // FormatException when trying to decode an empty string.
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'MKB10Browse',
+      ) as MKB10Browse;
+    }
+    return null;
+  }
+
   /// Edit a diagnosis group's name
   ///
   /// Replaces the group's name in the language (trimmed, 1 to 100 characters) at the version read (If-Match); the name becomes unreviewed, keeping its last review. The same text changes nothing. For a reviewer of the term list; audited on diagnosis_group_name, also when refused.
@@ -226,6 +382,80 @@ class TerminologyApi {
         await _decodeBodyBytes(response),
         'TermTranslation',
       ) as TermTranslation;
+    }
+    return null;
+  }
+
+  /// The practitioner's diagnoses before anything is typed
+  ///
+  /// The caller's favourite codes, the codes they recently used in their signed documents, and, with `patient` a patient they may see, that patient's earlier diagnoses at the clinic. For practitioners. Audited when a patient is given, also when refused. Built in package 1.8 of plan visit-record.
+  ///
+  /// Note: This method returns the HTTP [Response].
+  ///
+  /// Parameters:
+  ///
+  /// * [String] patient:
+  ///   The patient's id (FHIR Patient.id).
+  Future<Response> getMyDiagnosesWithHttpInfo({
+    String? patient,
+    Future<void>? abortTrigger,
+  }) async {
+    // ignore: prefer_const_declarations
+    final path = r'/me/diagnoses';
+
+    // ignore: prefer_final_locals
+    Object? postBody;
+
+    final queryParams = <QueryParam>[];
+    final headerParams = <String, String>{};
+    final formParams = <String, String>{};
+
+    if (patient != null) {
+      queryParams.addAll(_queryParams('', 'patient', patient));
+    }
+
+    const contentTypes = <String>[];
+
+    return apiClient.invokeAPI(
+      path,
+      'GET',
+      queryParams,
+      postBody,
+      headerParams,
+      formParams,
+      contentTypes.isEmpty ? null : contentTypes.first,
+      abortTrigger: abortTrigger,
+    );
+  }
+
+  /// The practitioner's diagnoses before anything is typed
+  ///
+  /// The caller's favourite codes, the codes they recently used in their signed documents, and, with `patient` a patient they may see, that patient's earlier diagnoses at the clinic. For practitioners. Audited when a patient is given, also when refused. Built in package 1.8 of plan visit-record.
+  ///
+  /// Parameters:
+  ///
+  /// * [String] patient:
+  ///   The patient's id (FHIR Patient.id).
+  Future<MyDiagnoses?> getMyDiagnoses({
+    String? patient,
+    Future<void>? abortTrigger,
+  }) async {
+    final response = await getMyDiagnosesWithHttpInfo(
+      patient: patient,
+      abortTrigger: abortTrigger,
+    );
+    if (response.statusCode >= HttpStatus.badRequest) {
+      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
+    }
+    // When a remote server returns no body with a status of 204, we shall not decode it.
+    // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
+    // FormatException when trying to decode an empty string.
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'MyDiagnoses',
+      ) as MyDiagnoses;
     }
     return null;
   }
@@ -660,6 +890,78 @@ class TerminologyApi {
     return null;
   }
 
+  /// Remove a favourite diagnosis
+  ///
+  /// Removes the code from the caller's favourites; removing one not there changes nothing. For practitioners. Built in package 1.8 of plan visit-record.
+  ///
+  /// Note: This method returns the HTTP [Response].
+  ///
+  /// Parameters:
+  ///
+  /// * [String] code (required):
+  ///   An MKB-10 code, e.g. L72.0.
+  ///
+  /// * [String] xSalusCSRF:
+  ///   Sent as `1` by the web app on every write. Required with the session cookie on POST, PUT, PATCH and DELETE (403 `csrf` without it). On the login steps it asks for the session in the cookie instead of the body.
+  Future<Response> removeFavouriteDiagnosisWithHttpInfo(
+    String code, {
+    String? xSalusCSRF,
+    Future<void>? abortTrigger,
+  }) async {
+    // ignore: prefer_const_declarations
+    final path = r'/me/diagnoses/favourites/{code}'.replaceAll('{code}', code);
+
+    // ignore: prefer_final_locals
+    Object? postBody;
+
+    final queryParams = <QueryParam>[];
+    final headerParams = <String, String>{};
+    final formParams = <String, String>{};
+
+    if (xSalusCSRF != null) {
+      headerParams[r'X-Salus-CSRF'] = parameterToString(xSalusCSRF);
+    }
+
+    const contentTypes = <String>[];
+
+    return apiClient.invokeAPI(
+      path,
+      'DELETE',
+      queryParams,
+      postBody,
+      headerParams,
+      formParams,
+      contentTypes.isEmpty ? null : contentTypes.first,
+      abortTrigger: abortTrigger,
+    );
+  }
+
+  /// Remove a favourite diagnosis
+  ///
+  /// Removes the code from the caller's favourites; removing one not there changes nothing. For practitioners. Built in package 1.8 of plan visit-record.
+  ///
+  /// Parameters:
+  ///
+  /// * [String] code (required):
+  ///   An MKB-10 code, e.g. L72.0.
+  ///
+  /// * [String] xSalusCSRF:
+  ///   Sent as `1` by the web app on every write. Required with the session cookie on POST, PUT, PATCH and DELETE (403 `csrf` without it). On the login steps it asks for the session in the cookie instead of the body.
+  Future<void> removeFavouriteDiagnosis(
+    String code, {
+    String? xSalusCSRF,
+    Future<void>? abortTrigger,
+  }) async {
+    final response = await removeFavouriteDiagnosisWithHttpInfo(
+      code,
+      xSalusCSRF: xSalusCSRF,
+      abortTrigger: abortTrigger,
+    );
+    if (response.statusCode >= HttpStatus.badRequest) {
+      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
+    }
+  }
+
   /// Approve a diagnosis group's name or mark it as needing changes
   ///
   /// Records the reviewer's decision on the group's name in the language at the version read (If-Match): the reviewer and the time are the review's; needs_changes takes a note. For a reviewer of the term list; audited on diagnosis_group_name, also when refused.
@@ -977,6 +1279,102 @@ class TerminologyApi {
         await _decodeBodyBytes(response),
         'TermTranslation',
       ) as TermTranslation;
+    }
+    return null;
+  }
+
+  /// Search the MKB-10 list
+  ///
+  /// One box for a code, a Latin name, a local name or a synonym, case and accents aside and tolerant of spelling mistakes: matches ranked by similarity, best first, weak ones dropped. Each hit carries its chapter and its labels. The list is Batut's open data (`source`). For staff. Not audited: it reads no patient data. The search text is never logged or stored, and no error repeats it. Built in package 1.8 of plan visit-record.
+  ///
+  /// Note: This method returns the HTTP [Response].
+  ///
+  /// Parameters:
+  ///
+  /// * [String] q (required):
+  ///   The search text, 1 to 100 characters.
+  ///
+  /// * [int] limit:
+  ///   How many codes at most.
+  ///
+  /// * [int] chapter:
+  ///   Only codes of this chapter; any when absent.
+  Future<Response> searchDiagnosesWithHttpInfo(
+    String q, {
+    int? limit,
+    int? chapter,
+    Future<void>? abortTrigger,
+  }) async {
+    // ignore: prefer_const_declarations
+    final path = r'/terminology/diagnoses';
+
+    // ignore: prefer_final_locals
+    Object? postBody;
+
+    final queryParams = <QueryParam>[];
+    final headerParams = <String, String>{};
+    final formParams = <String, String>{};
+
+    queryParams.addAll(_queryParams('', 'q', q));
+    if (limit != null) {
+      queryParams.addAll(_queryParams('', 'limit', limit));
+    }
+    if (chapter != null) {
+      queryParams.addAll(_queryParams('', 'chapter', chapter));
+    }
+
+    const contentTypes = <String>[];
+
+    return apiClient.invokeAPI(
+      path,
+      'GET',
+      queryParams,
+      postBody,
+      headerParams,
+      formParams,
+      contentTypes.isEmpty ? null : contentTypes.first,
+      abortTrigger: abortTrigger,
+    );
+  }
+
+  /// Search the MKB-10 list
+  ///
+  /// One box for a code, a Latin name, a local name or a synonym, case and accents aside and tolerant of spelling mistakes: matches ranked by similarity, best first, weak ones dropped. Each hit carries its chapter and its labels. The list is Batut's open data (`source`). For staff. Not audited: it reads no patient data. The search text is never logged or stored, and no error repeats it. Built in package 1.8 of plan visit-record.
+  ///
+  /// Parameters:
+  ///
+  /// * [String] q (required):
+  ///   The search text, 1 to 100 characters.
+  ///
+  /// * [int] limit:
+  ///   How many codes at most.
+  ///
+  /// * [int] chapter:
+  ///   Only codes of this chapter; any when absent.
+  Future<MKB10DiagnosisList?> searchDiagnoses(
+    String q, {
+    int? limit,
+    int? chapter,
+    Future<void>? abortTrigger,
+  }) async {
+    final response = await searchDiagnosesWithHttpInfo(
+      q,
+      limit: limit,
+      chapter: chapter,
+      abortTrigger: abortTrigger,
+    );
+    if (response.statusCode >= HttpStatus.badRequest) {
+      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
+    }
+    // When a remote server returns no body with a status of 204, we shall not decode it.
+    // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
+    // FormatException when trying to decode an empty string.
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'MKB10DiagnosisList',
+      ) as MKB10DiagnosisList;
     }
     return null;
   }

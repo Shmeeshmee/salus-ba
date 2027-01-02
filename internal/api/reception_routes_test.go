@@ -178,6 +178,11 @@ var receptionRoutes = map[string]receptionClass{
 	"POST /clinic/care-plans": refused, "GET /clinic/patients/{id}/care-plans": refused, "GET /clinic/care-plans/{id}": refused,
 	"PUT /clinic/care-plans/{id}": refused, "POST /clinic/care-plans/{id}/book": refused,
 	"POST /clinic/care-plans/{id}/cancel": refused, "GET /me/care-plans": stranger,
+	// The visit report and the MKB-10 diagnoses (plan visit-record): clinical, the practitioner's alone.
+	"POST /clinic/appointments/{id}/visit": refused, "POST /clinic/appointments/{id}/visit/finish": refused,
+	"POST /encounters/{id}/visit-report": refused, "PATCH /drafts/{id}": refused,
+	"GET /terminology/diagnoses": refused, "GET /terminology/diagnoses/browse": refused, "GET /me/diagnoses": refused,
+	"PUT /me/diagnoses/favourites/{code}": refused, "DELETE /me/diagnoses/favourites/{code}": refused,
 }
 
 // notServedYet are the routes in the contract that are not mounted (none today: wave 6's last, the lab results' PDFs,
@@ -352,6 +357,7 @@ var receptionQueries = map[string]string{
 	"/conversations/{id}/search":     "q=synthetic",
 	"/terminology/explanations":      "language=bs",
 	"/terminology/search":            "q=synthetic",
+	"/terminology/diagnoses":         "q=synthetic",
 }
 
 // receptionPath fills route's parameters and its query. The patient's appointment and profile, and the desk's receipt,

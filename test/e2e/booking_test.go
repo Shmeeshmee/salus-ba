@@ -91,6 +91,7 @@ type bookableClinic struct {
 func newBookableClinic(t *testing.T) *bookableClinic {
 	t.Helper()
 	waitReady(t)
+	mkb10List(t) // the diagnosis picker's list (plan visit-record)
 	adminAddr, practitionerAddr := email(t, "admin"), email(t, "practitioner")
 	c := &bookableClinic{name: "E2E synthetic clinic " + suffix(t), adminAddr: adminAddr, practitionerAddr: practitionerAddr, practitionerName: "Bo Syntheticson"}
 	c.id = field(t, salusctl(t, "create-clinic", "-name", c.name, "-admin-email", adminAddr), "organization")

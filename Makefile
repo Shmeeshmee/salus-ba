@@ -25,7 +25,7 @@ GO_TEST        = go test -p $(TEST_PACKAGES) $(TESTFLAGS) ./... && go -C tools t
 GO_NODEPS     := $(COMPOSE) run --rm --no-deps tools
 
 .PHONY: check test cover bench-hash bench-auth bench-slots bench-stt bench-translate bench-join bench-join-http bench-removal bench-questionnaire-http bench-binary-http bench-terminology bench-consult-stream bench-chat bench-clinicstats bench-reminders bench-history bench-history-practitioner bench-suggest bench-drafting turn-check livekit-turn-cert mailpit-tls-cert lint i18n-check archcheck arch-gate arch-gate-stack arch-gate-checks e2e e2e-up e2e-report e2e-install e2e-image fhir-validate migrate migrate-status migrate-create salusctl sqlc \
-	terminology-fetch terminology-import terminology-export document-templates-seed demo-seed \
+	terminology-fetch terminology-import terminology-export mkb10-import document-templates-seed demo-seed \
 	gen-clients gen-client-ts gen-client-dart mobile-analyze mobile-test web-install web-lint web-typecheck web-test web-build web-dev \
 	landing-install landing-lint landing-typecheck landing-test landing-build landing-dev flutter-image tools-image node-image up landing psql down \
 	deploy-check
@@ -277,6 +277,15 @@ terminology-fetch: tools-image
 terminology-import: tools-image
 	$(GO) sh -c 'go run ./cmd/salusctl terminology import $(or $(file),assets/terminology/seed.jsonl)$(if $(file),, && go run ./cmd/salusctl terminology import-explanations assets/terminology/explanations.draft.jsonl && go run ./cmd/salusctl terminology import-flags assets/terminology/translation-flags.jsonl)'
 
+## mkb10-import: load the MKB-10 list of assets/mkb10 (Batut's open data, with its source and licence) and the codes'
+## everyday names into the compose Postgres as the owner (salusctl mkb10 import and import-synonyms; assets/mkb10/README.md).
+## Safe to run again: codes are upserted, never deleted
+MKB10_SOURCE  := Institut za javno zdravlje Srbije "Dr Milan Jovanović Batut", MKB-10 2010 (MKB102010Knjiga1errata2017.xls), data.gov.rs
+MKB10_LICENCE := data.gov.rs open data terms, https://data.gov.rs/sr/terms/
+MKB10_IMPORT   = go run ./cmd/salusctl mkb10 import -source '$(MKB10_SOURCE)' -licence '$(MKB10_LICENCE)' assets/mkb10/mkb10.csv && go run ./cmd/salusctl mkb10 import-synonyms assets/mkb10/synonyms.csv
+mkb10-import: tools-image
+	$(GO) sh -c '$(subst ','\'',$(MKB10_IMPORT))'
+
 ## document-templates-seed clinic=<organization-id>: the two placeholder document templates
 ## (assets/document-templates: a specialist findings report and a referral, drafts for the doctor partner to review)
 ## into a clinic of the compose Postgres, once (salusctl document-templates seed)
@@ -286,9 +295,9 @@ document-templates-seed: tools-image
 ## demo-seed: the demo clinic of docs/demo/SCRIPT.md on this checkout's fresh stack: starts the stack (make up), then
 ## fills it through the api as its users would (salusctl demo-seed) and prints the sign-in sheet. SALUS_ENV=dev is the
 ## compose stack's own setting; the seed refuses without it and on a database with any clinic but the demo's. A second
-## run changes nothing
+## run changes nothing. The MKB-10 list is loaded first (make mkb10-import), for the visit report's diagnoses
 demo-seed: up tools-image
-	$(COMPOSE) run --rm -T -e SALUS_ENV=dev tools go run ./cmd/salusctl demo-seed
+	$(COMPOSE) run --rm -T -e SALUS_ENV=dev tools sh -c '$(subst ','\'',$(MKB10_IMPORT)) && go run ./cmd/salusctl demo-seed'
 
 ## terminology-export out=<path> [status=draft]: write the terms as the curator's CSV (salusctl terminology export),
 ## to a path under the repository

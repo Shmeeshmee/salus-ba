@@ -6,9 +6,8 @@ import { Documents } from './Documents'
 import type { Code } from './diagnosis'
 import { useConsult, type DraftEvent, type Template } from './consult'
 import { renderInLanguage } from './i18n/renderInLanguage'
-import { newApiClient } from './api/client'
+import { newApiClient, type ApiClient } from './api/client'
 import { newFhirClient } from './api/fhir'
-import { newPendingApiClient, type PendingApiClient } from './api/pending'
 import { allergiesOf, type PatientEntries } from './entries'
 import { consultSocket } from './live'
 import { allergyBundle, ownAllergy } from './test/entries'
@@ -359,9 +358,9 @@ describe('Documents: diagnosis codes', () => {
   const j450 = code('J45.0', 'Placeholder asthma', 'Placeholder asthma latina')
   const found: Record<string, Code[]> = { 'J06.9': [code('J06.8', 'Placeholder other', 'Placeholder alia'), j069], 'J18.9': [j189], astma: [j450] }
 
-  function Coded({ fake, actions, pending }: { fake: Fake; actions: ReturnType<typeof fakeActions>['actions']; pending: PendingApiClient }) {
+  function Coded({ fake, actions, api }: { fake: Fake; actions: ReturnType<typeof fakeActions>['actions']; api: ApiClient }) {
     const [state, dispatch] = useConsult(fake.live, id, true)
-    return <Documents appointmentId={id} drafts={state.drafts} dispatch={dispatch} actions={actions} onSources={() => undefined} pending={pending} patientId="p-1" />
+    return <Documents appointmentId={id} drafts={state.drafts} dispatch={dispatch} actions={actions} onSources={() => undefined} api={api} patientId="p-1" />
   }
 
   // suggested generates the diagnosis note with the code the drafting suggested, the picker on a fake list.
@@ -372,7 +371,7 @@ describe('Documents: diagnosis codes', () => {
       'GET /me/diagnoses': () => Response.json({ favourites: [], recent: [], patient: [] }),
       'GET /terminology/diagnoses': (r) => Response.json({ diagnoses: found[new URL(r.url).searchParams.get('q') ?? ''] ?? [] }),
     })
-    renderInLanguage(<Coded fake={fake} actions={acts.actions} pending={newPendingApiClient(list.fetch)} />, 'en')
+    renderInLanguage(<Coded fake={fake} actions={acts.actions} api={newApiClient(list.fetch)} />, 'en')
     const template = (options.templates as Template[] | undefined)?.[0].id ?? note.id
     fireEvent.change(await screen.findByRole('combobox', { name: 'Template' }), { target: { value: template } })
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
@@ -470,7 +469,7 @@ describe('Documents: diagnosis codes', () => {
       'GET /me/diagnoses': () => Response.json({ favourites: [], recent: [], patient: [] }),
       'GET /terminology/diagnoses': () => Response.json({ diagnoses: [j069] }),
     })
-    renderInLanguage(<Coded fake={fake} actions={acts.actions} pending={newPendingApiClient(list.fetch)} />, 'en')
+    renderInLanguage(<Coded fake={fake} actions={acts.actions} api={newApiClient(list.fetch)} />, 'en')
     fireEvent.change(await screen.findByRole('combobox', { name: 'Template' }), { target: { value: plain.id } })
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
     await act(async () => void acts.answer(draft({ template_id: plain.id, fields: [{ key: 'diagnosis', value: 'J06.9', missing: false }] })))

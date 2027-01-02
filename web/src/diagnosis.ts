@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { PendingApiClient } from './api/pending'
+import type { ApiClient } from './api/client'
 import { attempt } from './api/result'
 import type { components } from './api/schema'
 import type { Language } from './i18n/languages'
@@ -116,7 +116,7 @@ export type Favourites = ReturnType<typeof useMine>
 
 // useMine loads the caller's favourites, recent codes and this patient's earlier diagnoses, and keeps the favourites
 // as they are starred and unstarred.
-export function useMine(api: PendingApiClient, patientId: string) {
+export function useMine(api: ApiClient, patientId: string) {
   const [mine, setMine] = useState<Mine | 'failed'>()
   const [starred, setStarred] = useState<string[]>([])
   const known = useRef(new Map<string, Code>())
@@ -153,7 +153,7 @@ export function useMine(api: PendingApiClient, patientId: string) {
 }
 
 // useChildren opens three-place codes to their four-place ones, asked once per code.
-export function useChildren(api: PendingApiClient) {
+export function useChildren(api: ApiClient) {
   const [open, setOpen] = useState<Record<string, Code[]>>({})
   async function toggle(code: string) {
     if (open[code]) return setOpen(({ [code]: _, ...rest }) => rest)
@@ -188,7 +188,7 @@ export function startRows(f: Favourites, single: boolean, group: (k: string) => 
   return [...coded('favourites', f.favourites), ...coded('recent', f.mine?.recent ?? []), ...earlier]
 }
 
-export function useSearch(api: PendingApiClient, text: string, onAnswer: () => void) {
+export function useSearch(api: ApiClient, text: string, onAnswer: () => void) {
   const [answer, setAnswer] = useState<Answer>({ name: 'none' })
   // A change waits out the debounce and cancels the search before it, so a late answer to an older text is dropped.
   useEffect(() => {

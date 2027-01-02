@@ -1,7 +1,6 @@
 import { useEffect, useId, useState, type ComponentType } from 'react'
 import type { ApiClient } from './api/client'
 import type { Bundle, FhirClient } from './api/fhir'
-import type { PendingApiClient } from './api/pending'
 import { attempt } from './api/result'
 import { useT } from './i18n/useT'
 import { Alert, Confirm, Notice } from './ui'
@@ -11,7 +10,6 @@ type T = ReturnType<typeof useT>
 
 type Props = {
   api: ApiClient
-  pending: PendingApiClient
   fhir: FhirClient
   appointmentId: string
   patientId: string
@@ -30,7 +28,7 @@ type Phase =
 // VisitReport is the practitioner's report of an in-person visit (SPEC decisions 1 to 5): "Start visit" once the
 // patient has arrived, then the report's fields in their fixed order, saved while typing, signed, and the visit
 // finished. A visit already started opens its report again, as saved; a signed report is shown read-only.
-export function VisitReport({ api, pending, fhir, appointmentId, patientId, Picker, onFinished, saveDelay }: Props) {
+export function VisitReport({ api, fhir, appointmentId, patientId, Picker, onFinished, saveDelay }: Props) {
   const t = useT()
   const [phase, setPhase] = useState<Phase>({ name: 'finding' })
   const [busy, setBusy] = useState(false)
@@ -38,7 +36,7 @@ export function VisitReport({ api, pending, fhir, appointmentId, patientId, Pick
   const [finished, setFinished] = useState(false)
 
   async function open(encounter: string) {
-    const res = await attempt(pending.POST('/encounters/{id}/visit-report', { params: { path: { id: encounter } } }))
+    const res = await attempt(api.POST('/encounters/{id}/visit-report', { params: { path: { id: encounter } } }))
     if (res.ok) setPhase({ name: 'open', draft: res.data })
     else setPhase({ name: 'failed', message: t(res.response?.status === 403 ? 'visitReport.forbidden' : 'visitReport.loadFailed') })
   }
@@ -58,12 +56,12 @@ export function VisitReport({ api, pending, fhir, appointmentId, patientId, Pick
       live = false
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [fhir, pending, appointmentId])
+  }, [fhir, api, appointmentId])
 
   async function start() {
     setBusy(true)
     setError(undefined)
-    const res = await attempt(pending.POST('/clinic/appointments/{id}/visit', { params: { path: { id: appointmentId } } }))
+    const res = await attempt(api.POST('/clinic/appointments/{id}/visit', { params: { path: { id: appointmentId } } }))
     if (res.ok) await open(res.data.id)
     else setError(t(res.code === 'consent_required' ? 'visitReport.consentRequired' : res.code === 'forbidden' ? 'visitReport.forbidden' : 'visitReport.startFailed'))
     setBusy(false)
@@ -72,7 +70,7 @@ export function VisitReport({ api, pending, fhir, appointmentId, patientId, Pick
   async function finish() {
     setBusy(true)
     setError(undefined)
-    const res = await attempt(pending.POST('/clinic/appointments/{id}/visit/finish', { params: { path: { id: appointmentId } } }))
+    const res = await attempt(api.POST('/clinic/appointments/{id}/visit/finish', { params: { path: { id: appointmentId } } }))
     setBusy(false)
     if (!res.ok) return setError(t('visitReport.finishFailed'))
     setFinished(true)
@@ -109,7 +107,6 @@ export function VisitReport({ api, pending, fhir, appointmentId, patientId, Pick
         <ReportForm
           key={phase.draft.draft_id}
           api={api}
-          pending={pending}
           initial={phase.draft}
           patientId={patientId}
           Picker={Picker}
@@ -123,7 +120,6 @@ export function VisitReport({ api, pending, fhir, appointmentId, patientId, Pick
 
 type FormProps = {
   api: ApiClient
-  pending: PendingApiClient
   initial: DraftEvent
   patientId: string
   Picker?: ComponentType<DiagnosisPickerProps>
@@ -132,10 +128,10 @@ type FormProps = {
 }
 
 // ReportForm is the open report. A sign needs the required fields, and asks once when the therapy is empty.
-function ReportForm({ api, pending, initial, patientId, Picker, saveDelay, onSigned }: FormProps) {
+function ReportForm({ api, initial, patientId, Picker, saveDelay, onSigned }: FormProps) {
   const t = useT()
   const id = useId()
-  const { values, state, change, saveNow, sign } = useReportDraft(api, pending, initial, saveDelay)
+  const { values, state, change, saveNow, sign } = useReportDraft(api, initial, saveDelay)
   const [missing, setMissing] = useState<string[]>([])
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)

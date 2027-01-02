@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState, type Dispatch } from 'react'
-import { newPendingApiClient, type PendingApiClient } from './api/pending'
+import { newApiClient, type ApiClient } from './api/client'
 import { attempt } from './api/result'
 import { DiagnosisUnconfirmed, SignRefused, TranscriptionDeclined, type ConsultActions, type ConsultMessage, type DocumentTerms, type DraftEvent, type DraftField, type Template } from './consult'
 import { DiagnosisPicker } from './DiagnosisPicker'
@@ -14,9 +14,9 @@ type Props = {
   dispatch: Dispatch<ConsultMessage>
   actions: ConsultActions
   onSources: (ids: string[]) => void
-  // pending is the client of the diagnosis list's routes (the page's own when absent), and patientId the patient whose
+  // api is the client of the diagnosis list's routes (the page's own when absent), and patientId the patient whose
   // earlier diagnoses the picker offers (none when absent).
-  pending?: PendingApiClient
+  api?: ApiClient
   patientId?: string
 }
 
@@ -31,7 +31,7 @@ type Asking = 'sign' | 'regenerate'
 // edits stay on this page until it is signed. A sign needs every required field filled, and every filled coded field
 // (an MKB-10 diagnosis, chosen with the picker) confirmed by the practitioner: a code they chose counts as confirmed, a
 // drafted one needs their tick (SAL-19).
-export function Documents({ appointmentId, drafts, dispatch, actions, onSources, pending, patientId = '' }: Props) {
+export function Documents({ appointmentId, drafts, dispatch, actions, onSources, api: given, patientId = '' }: Props) {
   const t = useT()
   const { language } = useLanguage()
   const id = useId()
@@ -52,7 +52,7 @@ export function Documents({ appointmentId, drafts, dispatch, actions, onSources,
   const [asking, setAsking] = useState<Asking>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
-  const api = useMemo(() => pending ?? newPendingApiClient(), [pending])
+  const api = useMemo(() => given ?? newApiClient(), [given])
 
   useEffect(() => {
     let open = true
@@ -299,7 +299,7 @@ type FieldProps = {
   edited?: string
   invalid: boolean
   // code makes the field a coded one (a diagnosis): the picker with one code in place of the text box.
-  code?: { api: PendingApiClient; patientId: string; disabled: boolean }
+  code?: { api: ApiClient; patientId: string; disabled: boolean }
   // confirm is the confirmation of a filled coded field (a diagnosis code); absent for any other field.
   confirm?: { checked: boolean; onChange: (checked: boolean) => void }
   onEdit: (value: string) => void
@@ -357,7 +357,7 @@ function FieldEdit({ field, label, edited, invalid, code, confirm, onEdit, onSou
   )
 }
 
-type CodeProps = { value: string; api: PendingApiClient; patientId: string; disabled: boolean; onEdit: (code: string) => void }
+type CodeProps = { value: string; api: ApiClient; patientId: string; disabled: boolean; onEdit: (code: string) => void }
 
 // CodeEdit is a coded field's one code in the picker (max 1): the code with its name, which the field does not hold,
 // so a drafted code's name is looked up in the list; a code the practitioner chooses brings its own. Choosing

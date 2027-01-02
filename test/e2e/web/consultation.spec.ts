@@ -49,8 +49,10 @@ test('the practitioner signs in, joins from the appointment, sees and hears the 
   await side.getByRole('button', { name: 'Sign' }).click()
   await expect(side.getByRole('alert')).toHaveText('1 required field is empty. Fill it in before you sign.')
   await reason.fill(`Placeholder reason typed in the e2e journey about the ${label}`)
-  // A typed code counts as confirmed; unconfirmed, it blocks the sign.
-  await side.getByRole('textbox', { name: 'Placeholder diagnosis' }).fill('J06.9')
+  // A code chosen in the picker (the MKB-10 list the Go test loaded) counts as confirmed; unconfirmed, it blocks the sign.
+  await side.getByRole('combobox', { name: 'Search the MKB-10 list by code or name' }).fill('J06.9')
+  await side.getByRole('option', { name: /^J06\.9 / }).first().click()
+  await expect(side.getByRole('list', { name: 'Chosen diagnoses' })).toContainText('J06.9')
   const confirmCode = side.getByRole('checkbox', { name: 'I confirm this diagnosis code' })
   await expect(confirmCode).toBeChecked()
   await confirmCode.uncheck()

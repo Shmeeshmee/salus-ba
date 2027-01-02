@@ -2,7 +2,6 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { newApiClient } from './api/client'
 import { newFhirClient } from './api/fhir'
-import { newPendingApiClient } from './api/pending'
 import { AppointmentDetail } from './AppointmentDetail'
 import { renderInLanguage } from './i18n/renderInLanguage'
 import { apiError, expectCsrfOnWrites, fakeFetch, fhirJSON, paths, type Route } from './test/fakeFetch'
@@ -90,7 +89,6 @@ function renderReport(routes: Record<string, Route>, saveDelay?: number, onFinis
   const view = renderInLanguage(
     <VisitReport
       api={newApiClient(fake.fetch)}
-      pending={newPendingApiClient(fake.fetch)}
       fhir={newFhirClient(fake.fetch)}
       appointmentId={appt}
       patientId={patientId}
@@ -246,7 +244,6 @@ describe('AppointmentDetail with a visit report', () => {
       <AppointmentDetail
         api={newApiClient(fake.fetch)}
         fhir={newFhirClient(fake.fetch)}
-        pending={newPendingApiClient(fake.fetch)}
         account={account}
         id={appt}
         now={() => new Date('2026-11-09T08:05:00Z')}

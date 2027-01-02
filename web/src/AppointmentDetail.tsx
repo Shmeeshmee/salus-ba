@@ -18,12 +18,12 @@ import { serviceOf } from './appointmentService'
 import { groupPhone } from './phone'
 import { visitModeOf } from './visitMode'
 import { VisitActions } from './VisitActions'
-import { newPendingApiClient, type PendingApiClient } from './api/pending'
 import { VisitReport } from './VisitReport'
+import { DiagnosisPicker } from './DiagnosisPicker'
 
 type T = ReturnType<typeof useT>
 
-type Props = { api: ApiClient; fhir: FhirClient; account: Account; id: string; now?: () => Date; pending?: PendingApiClient }
+type Props = { api: ApiClient; fhir: FhirClient; account: Account; id: string; now?: () => Date }
 type ConsultationStatus = components['schemas']['ConsultationStatus']
 type Detail = { zone: string; appt: Appointment; profile?: Patient; consultation?: ConsultationStatus }
 
@@ -40,9 +40,8 @@ type Detail = { zone: string; appt: Appointment; profile?: Patient; consultation
 // its report, signs it and finishes the visit (visit-record).
 // Everything above the questionnaires is read in one load, so the page appears in one piece: a section that came
 // in on its own would push down what is already shown, under a click on its way.
-export function AppointmentDetail({ api, fhir, account, id, now = () => new Date(), pending: given }: Props) {
+export function AppointmentDetail({ api, fhir, account, id, now = () => new Date() }: Props) {
   const t = useT()
-  const [pending] = useState(() => given ?? newPendingApiClient())
   const organizationId = account.organizationId ?? ''
   const practitioner = account.role === 'practitioner'
   const { state, set } = useLoad(async (): Promise<Detail> => {
@@ -70,7 +69,6 @@ export function AppointmentDetail({ api, fhir, account, id, now = () => new Date
         <Body
           {...state.value}
           api={api}
-          pending={pending}
           fhir={fhir}
           practitioner={practitioner}
           own={practitioner && participant(state.value.appt, 'Practitioner')?.id === account.practitionerId}
@@ -104,7 +102,6 @@ function loadMessage(t: T, err: unknown): string {
 
 type BodyProps = Detail & {
   api: ApiClient
-  pending: PendingApiClient
   fhir: FhirClient
   practitioner: boolean
   own: boolean
@@ -113,7 +110,7 @@ type BodyProps = Detail & {
   onChanged: (s: AppointmentStatus) => void
 }
 
-function Body({ zone, appt, profile, consultation, api, pending, fhir, practitioner, own, admin, now, onChanged }: BodyProps) {
+function Body({ zone, appt, profile, consultation, api, fhir, practitioner, own, admin, now, onChanged }: BodyProps) {
   const t = useT()
   // finished keeps the signed report on screen once the visit is finished and the appointment fulfilled.
   const [finished, setFinished] = useState(false)
@@ -151,10 +148,10 @@ function Body({ zone, appt, profile, consultation, api, pending, fhir, practitio
       {visiting && patientId && (
         <VisitReport
           api={api}
-          pending={pending}
           fhir={fhir}
           appointmentId={appt.id}
           patientId={patientId}
+          Picker={DiagnosisPicker}
           onFinished={() => {
             setFinished(true)
             onChanged('fulfilled')
