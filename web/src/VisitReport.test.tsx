@@ -9,6 +9,9 @@ import { admin, appointment, clinicRoute, patientId, practitioner } from './test
 import { visitModeURL } from './visitMode'
 import { VisitReport } from './VisitReport'
 import { reportKeys, type DiagnosisPickerProps, type DraftEvent } from './visitReport'
+import type { components } from './api/schema'
+
+type VisitOutcome = components['schemas']['VisitOutcome']
 
 afterEach(() => {
   cleanup()
@@ -39,8 +42,8 @@ function applied(d: DraftEvent, sent: SentValue[]): Field[] {
 
 // server is the API as far as the report goes: it keeps the draft, refuses a write on an older version (412) and a
 // write to a signed report.
-function server(start: { encounter?: boolean; stored?: DraftEvent } = {}) {
-  const s = { encounter: start.encounter ?? true, current: start.stored ?? draft() }
+function server(start: { encounter?: boolean; stored?: DraftEvent; outcome?: VisitOutcome } = {}) {
+  const s = { encounter: start.encounter ?? true, current: start.stored ?? draft(), outcome: start.outcome ?? { status: 'in-progress', reportSigned: false } }
   const ifMatch = (r: Request) => r.headers.get('If-Match') === `W/"${s.current.version_id}"`
   const routes: Record<string, Route> = {
     'GET /fhir/R4/Encounter': () => fhirJSON({ resourceType: 'Bundle', type: 'searchset', entry: s.encounter ? [{ resource: { resourceType: 'Encounter', id: enc } }] : [] }),
@@ -62,8 +65,17 @@ function server(start: { encounter?: boolean; stored?: DraftEvent } = {}) {
       s.current = { ...s.current, status: 'final', version_id: s.current.version_id! + 1, fields: applied(s.current, fields) }
       return Response.json(s.current)
     },
-    [`POST /clinic/appointments/${appt}/visit/finish`]: () =>
-      Response.json({ id: enc, appointmentId: appt, class: 'AMB', status: 'finished', periodStart: '2026-11-09T08:02:00Z', periodEnd: '2026-11-09T08:25:00Z', versionId: 2 }),
+    [`GET /clinic/appointments/${appt}/visit`]: () => (s.encounter ? Response.json(s.outcome) : apiError(404, 'not_found')),
+    [`POST /clinic/appointments/${appt}/visit/finish`]: () => {
+      if (s.current.status === 'preliminary') return apiError(409, 'report_required')
+      return Response.json({ id: enc, appointmentId: appt, class: 'AMB', status: 'finished', periodStart: '2026-11-09T08:02:00Z', periodEnd: '2026-11-09T08:25:00Z', versionId: 2 })
+    },
+    [`POST /clinic/appointments/${appt}/visit/close`]: async (r) => {
+      const { reason, note } = (await r.json()) as { reason: 'patient_left' | 'other'; note?: string }
+      s.outcome = { status: 'finished', reportSigned: false, closedReason: reason, ...(note ? { closedNote: note } : {}) }
+      return Response.json({ id: enc, appointmentId: appt, class: 'AMB', status: 'finished', periodStart: '2026-11-09T08:02:00Z', periodEnd: '2026-11-09T08:25:00Z', closedReason: reason, closedNote: note, versionId: 2 })
+    },
+    [`POST /appointments/${appt}/status`]: () => Response.json({ status: 'noshow' }),
   }
   return { s, routes }
 }
@@ -84,7 +96,9 @@ function StandIn({ value, onChange, disabled }: DiagnosisPickerProps) {
   )
 }
 
-function renderReport(routes: Record<string, Route>, saveDelay?: number, onFinished = () => {}) {
+type Extra = { ended?: boolean; onNoShow?: () => void }
+
+function renderReport(routes: Record<string, Route>, saveDelay?: number, onFinished = () => {}, { ended, onNoShow = () => {} }: Extra = {}) {
   const fake = fakeFetch(routes)
   const view = renderInLanguage(
     <VisitReport
@@ -93,7 +107,9 @@ function renderReport(routes: Record<string, Route>, saveDelay?: number, onFinis
       appointmentId={appt}
       patientId={patientId}
       Picker={StandIn}
+      ended={ended}
       onFinished={onFinished}
+      onNoShow={onNoShow}
       saveDelay={saveDelay}
     />,
     'en',
@@ -115,7 +131,12 @@ describe('VisitReport', () => {
 
     const labels = [...view.container.querySelectorAll('label, legend')].map((l) => l.textContent)
     expect(labels).toEqual(['Anamnesis (required)', 'Status (required)', 'Tests', 'Diagnoses (required)', 'Therapy', 'Follow-up', 'Note'])
-    expect(paths(requests)).toEqual(['GET /fhir/R4/Encounter', `POST /clinic/appointments/${appt}/visit`, `POST /encounters/${enc}/visit-report`])
+    expect(paths(requests)).toEqual([
+      'GET /fhir/R4/Encounter',
+      `POST /clinic/appointments/${appt}/visit`,
+      `POST /encounters/${enc}/visit-report`,
+      `GET /clinic/appointments/${appt}/visit`,
+    ])
     expectCsrfOnWrites(requests)
     expect(status().textContent).toContain('Saved')
   })
@@ -247,14 +268,159 @@ describe('VisitReport', () => {
   })
 })
 
+const signable = (): DraftEvent => ({
+  ...draft({ anamnesis: 'Placeholder anamnesis', status: 'Placeholder status', therapy: 'Placeholder therapy' }),
+  fields: draft({ anamnesis: 'Placeholder anamnesis', status: 'Placeholder status', therapy: 'Placeholder therapy' }).fields.map((f) =>
+    f.key === 'diagnoses' ? { ...f, missing: false, diagnoses: [{ code: 'L72.0' }] } : f,
+  ),
+})
+
+describe('VisitReport: finish, close and no-show (visit-close)', () => {
+  it('keeps "Finish visit" off until the report is signed, with the line that says why', async () => {
+    const { routes } = server({ stored: signable() })
+    const { requests } = renderReport(routes)
+    const finish = await screen.findByRole('button', { name: 'Finish visit' })
+
+    expect((finish as HTMLButtonElement).disabled).toBe(true)
+    expect(finish.getAttribute('aria-describedby')).toBeTruthy()
+    expect(document.getElementById(finish.getAttribute('aria-describedby')!)?.textContent).toBe('The visit can be finished once its report is signed.')
+    fireEvent.click(finish)
+    expect(paths(requests)).not.toContain(`POST /clinic/appointments/${appt}/visit/finish`)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign report' }))
+    expect(await screen.findByText('Signed. A signed report cannot be changed.')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Finish visit' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.queryByRole('button', { name: 'Close without a report' })).toBeNull()
+    expect(screen.queryByText('The visit can be finished once its report is signed.')).toBeNull()
+  })
+
+  it('closes the visit with "the patient left", shows the reason and keeps the report open to sign after', async () => {
+    const { routes } = server({ stored: signable() })
+    const onFinished = vi.fn()
+    const { requests } = renderReport(routes, 10, onFinished)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Close without a report' }))
+    const dialog = screen.getByRole('dialog', { name: 'Close the visit without a report' })
+    const left = within(dialog).getByRole('radio', { name: 'The patient left' })
+    expect((left as HTMLInputElement).checked).toBe(true)
+    expect(document.activeElement).toBe(left)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close visit' }))
+
+    expect(await screen.findByText('Closed without a report: the patient left.')).toBeTruthy()
+    expect(screen.getByText('The visit is closed. You can still write and sign its report.')).toBeTruthy()
+    expect(onFinished).toHaveBeenCalledOnce()
+    const close = requests.find((r) => r.url.endsWith('/visit/close'))!
+    expect(await close.json()).toEqual({ reason: 'patient_left' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Finish visit' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Close without a report' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign report' }))
+    expect(await screen.findByText('Signed. A signed report cannot be changed.')).toBeTruthy()
+    expect(screen.getByText('Closed without a report: the patient left.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Finish visit' })).toBeNull()
+    expectCsrfOnWrites(requests)
+  })
+
+  it('closes with another reason only once it is described, and sends it trimmed', async () => {
+    const { routes } = server()
+    const { requests } = renderReport(routes)
+    fireEvent.click(await screen.findByRole('button', { name: 'Close without a report' }))
+    const dialog = screen.getByRole('dialog', { name: 'Close the visit without a report' })
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Another reason' }))
+    const confirm = within(dialog).getByRole('button', { name: 'Close visit' }) as HTMLButtonElement
+    expect(confirm.disabled).toBe(true)
+    const note = within(dialog).getByRole('textbox', { name: 'Describe the reason' }) as HTMLTextAreaElement
+    expect(note.maxLength).toBe(200)
+    type(note, '  Placeholder reason  ')
+    fireEvent.click(confirm)
+
+    expect(await screen.findByText('Closed without a report: Placeholder reason')).toBeTruthy()
+    expect(await requests.find((r) => r.url.endsWith('/visit/close'))!.json()).toEqual({ reason: 'other', note: 'Placeholder reason' })
+  })
+
+  it('cancels the close with Escape, changing nothing', async () => {
+    const { routes } = server()
+    const { requests } = renderReport(routes)
+    const open = await screen.findByRole('button', { name: 'Close without a report' })
+    fireEvent.click(open)
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(paths(requests)).not.toContain(`POST /clinic/appointments/${appt}/visit/close`)
+  })
+
+  it('shows a refused close inside the dialog and leaves the visit as it was', async () => {
+    const { routes } = server()
+    const onFinished = vi.fn()
+    renderReport({ ...routes, [`POST /clinic/appointments/${appt}/visit/close`]: () => apiError(400, 'invalid_reason') }, undefined, onFinished)
+    fireEvent.click(await screen.findByRole('button', { name: 'Close without a report' }))
+    const dialog = screen.getByRole('dialog', { name: 'Close the visit without a report' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close visit' }))
+
+    expect((await within(dialog).findByRole('alert')).textContent).toBe('Choose a reason. For another reason, describe it in up to 200 characters.')
+    expect(screen.getByRole('dialog')).toBe(dialog)
+    expect(screen.queryByText(/Closed without a report/)).toBeNull()
+    expect(onFinished).not.toHaveBeenCalled()
+  })
+
+  it('shows a finish refused for a missing report in place', async () => {
+    const signedHere = { ...signable(), status: 'final' as const }
+    const { routes } = server({ stored: signedHere })
+    renderReport({ ...routes, [`POST /clinic/appointments/${appt}/visit/finish`]: () => apiError(409, 'report_required') })
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish visit' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Sign the visit report before finishing the visit, or close it without a report.')
+    expect(screen.getByRole('button', { name: 'Finish visit' })).toBeTruthy()
+  })
+
+  it('marks a patient who did not come as a no-show before the visit is started', async () => {
+    const { routes } = server({ encounter: false })
+    const onNoShow = vi.fn()
+    const { requests } = renderReport(routes, undefined, undefined, { onNoShow })
+    fireEvent.click(await screen.findByRole('button', { name: 'Did not come' }))
+
+    await waitFor(() => expect(onNoShow).toHaveBeenCalledOnce())
+    const sent = requests.find((r) => r.url.endsWith(`/appointments/${appt}/status`))!
+    expect(await sent.json()).toEqual({ status: 'noshow' })
+    expect(paths(requests)).not.toContain(`POST /clinic/appointments/${appt}/visit`)
+  })
+
+  it('shows a refused no-show in place', async () => {
+    const { routes } = server({ encounter: false })
+    const onNoShow = vi.fn()
+    renderReport({ ...routes, [`POST /appointments/${appt}/status`]: () => apiError(409, 'appointment_not_started') }, undefined, undefined, { onNoShow })
+    fireEvent.click(await screen.findByRole('button', { name: 'Did not come' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('A no-show can be recorded once the appointment has started.')
+    expect(onNoShow).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Start visit' })).toBeTruthy()
+  })
+
+  it('opens a closed visit again with its reason and its report to write, with nothing to finish', async () => {
+    const { routes } = server({ outcome: { status: 'finished', reportSigned: false, closedReason: 'other', closedNote: 'Placeholder reason' } })
+    renderReport(routes, undefined, undefined, { ended: true })
+    expect(await screen.findByText('Closed without a report: Placeholder reason')).toBeTruthy()
+    expect(await box(/^Anamnesis/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Finish visit' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Close without a report' })).toBeNull()
+  })
+
+  it('shows nothing for a fulfilled appointment that had no visit', async () => {
+    const { routes } = server({ encounter: false })
+    const { requests, view } = renderReport(routes, undefined, undefined, { ended: true })
+    await waitFor(() => expect(paths(requests)).toContain('GET /fhir/R4/Encounter'))
+    await waitFor(() => expect(view.container.querySelector('.visit-report')).toBeNull())
+    expect(screen.queryByRole('button', { name: 'Start visit' })).toBeNull()
+  })
+})
+
 describe('AppointmentDetail with a visit report', () => {
-  const inPerson = (status: 'arrived' | 'booked') => ({
+  type Status = 'arrived' | 'booked' | 'fulfilled'
+  const inPerson = (status: Status) => ({
     ...appointment(appt, '2026-11-09T08:00:00Z', '2026-11-09T08:30:00Z', { status }, 'Ada Example'),
     extension: [{ url: visitModeURL, valueCode: 'in-person' }],
   })
 
-  function renderDetail(account: typeof practitioner, status: 'arrived' | 'booked') {
-    const { routes } = server({ encounter: false })
+  function renderDetail(account: typeof practitioner, status: Status, start: Parameters<typeof server>[0] = { encounter: false }) {
+    const { routes } = server(start)
     const fake = fakeFetch({
       ...clinicRoute,
       ...routes,
@@ -291,5 +457,41 @@ describe('AppointmentDetail with a visit report', () => {
     renderDetail(admin, 'arrived')
     await screen.findByRole('heading', { level: 1 })
     expect(screen.queryByRole('region', { name: 'Visit report' })).toBeNull()
+  })
+
+  it('offers the practitioner of a booked in-person visit no "Mark fulfilled": it is fulfilled through its report', async () => {
+    renderDetail(practitioner, 'booked')
+    expect(await screen.findByRole('button', { name: 'Mark no-show' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Mark fulfilled' })).toBeNull()
+  })
+
+  it('marks an arrived patient who did not come as a no-show, and the report goes', async () => {
+    renderDetail(practitioner, 'arrived')
+    fireEvent.click(await screen.findByRole('button', { name: 'Did not come' }))
+    expect(await screen.findByText('No-show')).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Visit report' })).toBeNull()
+  })
+
+  it('keeps the report of a visit closed with a reason open to its practitioner, with the reason', async () => {
+    renderDetail(practitioner, 'fulfilled', { outcome: { status: 'finished', reportSigned: false, closedReason: 'patient_left' } })
+    const report = await screen.findByRole('region', { name: 'Visit report' })
+    expect(await within(report).findByText('Closed without a report: the patient left.')).toBeTruthy()
+    expect(await within(report).findByRole('button', { name: 'Sign report' })).toBeTruthy()
+  })
+
+  it("shows the admin how a closed visit ended and its reason, and nothing of the report", async () => {
+    renderDetail(admin, 'fulfilled', { outcome: { status: 'finished', reportSigned: true, closedReason: 'patient_left' } })
+    const visit = await screen.findByRole('region', { name: 'Visit' })
+    expect(within(visit).getByText('The visit was closed without a signed report.')).toBeTruthy()
+    expect(within(visit).getByText('Closed without a report: the patient left.')).toBeTruthy()
+    expect(within(visit).getByText('The report was signed after the visit was closed.')).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Visit report' })).toBeNull()
+  })
+
+  it('shows the admin nothing of a visit not started yet', async () => {
+    renderDetail(admin, 'arrived')
+    await screen.findByRole('heading', { level: 1 })
+    await waitFor(() => expect(screen.queryByText('Arrived')).toBeTruthy())
+    expect(screen.queryByRole('region', { name: 'Visit' })).toBeNull()
   })
 })

@@ -18,7 +18,7 @@ import { serviceOf } from './appointmentService'
 import { groupPhone } from './phone'
 import { visitModeOf } from './visitMode'
 import { VisitActions } from './VisitActions'
-import { VisitReport } from './VisitReport'
+import { VisitOutcome, VisitReport } from './VisitReport'
 import { DiagnosisPicker } from './DiagnosisPicker'
 
 type T = ReturnType<typeof useT>
@@ -36,8 +36,9 @@ type Detail = { zone: string; appt: Appointment; profile?: Patient; consultation
 // correct a no-show into fulfilled and back within 30 days, and see the repeat no-show flag (SAL-36). Its own
 // practitioner also opens the patient's history and the pre-visit summary (SAL-40), read and audited only once asked
 // for. The visit's practitioner and the admin see its lab results and attach one; only its practitioner releases one
-// to the patient (clinic-cms LB2). Its own practitioner starts an in-person visit once the patient has arrived, writes
-// its report, signs it and finishes the visit (visit-record).
+// to the patient (clinic-cms LB2). Its own practitioner starts an in-person visit once the patient has arrived, or marks
+// that the patient did not come, writes its report, signs it and finishes the visit (visit-record), or closes it with a
+// reason and signs the report after; the admin sees how the visit ended and the reason (visit-close).
 // Everything above the questionnaires is read in one load, so the page appears in one piece: a section that came
 // in on its own would push down what is already shown, under a click on its way.
 export function AppointmentDetail({ api, fhir, account, id, now = () => new Date() }: Props) {
@@ -112,9 +113,10 @@ type BodyProps = Detail & {
 
 function Body({ zone, appt, profile, consultation, api, fhir, practitioner, own, admin, now, onChanged }: BodyProps) {
   const t = useT()
-  // finished keeps the signed report on screen once the visit is finished and the appointment fulfilled.
-  const [finished, setFinished] = useState(false)
-  const visiting = own && visitModeOf(appt) === 'in-person' && (appt.status === 'arrived' || finished)
+  // An in-person visit's report is written from the arrival on, and after the visit was finished or closed until it
+  // is signed (visit-close SPEC decision 3); its practitioner and the admin see how it ended.
+  const inPerson = visitModeOf(appt) === 'in-person'
+  const visiting = inPerson && (appt.status === 'arrived' || appt.status === 'fulfilled')
   const f = useFormat()
   const at = useNow(now)
   const join = joinWindow(appt, at)
@@ -145,19 +147,19 @@ function Body({ zone, appt, profile, consultation, api, fhir, practitioner, own,
       {practitioner && join === 'before' && <p className="hint join">{t('calendar.joinFrom')}</p>}
       {consultation && <Consultation status={consultation} zone={zone} />}
       <AppointmentQuestionnaires api={api} fhir={fhir} appt={appt} zone={zone} own={own} admin={admin} now={at} />
-      {visiting && patientId && (
+      {own && visiting && patientId && (
         <VisitReport
           api={api}
           fhir={fhir}
           appointmentId={appt.id}
           patientId={patientId}
           Picker={DiagnosisPicker}
-          onFinished={() => {
-            setFinished(true)
-            onChanged('fulfilled')
-          }}
+          ended={appt.status === 'fulfilled'}
+          onFinished={() => onChanged('fulfilled')}
+          onNoShow={() => onChanged('noshow')}
         />
       )}
+      {admin && visiting && <VisitOutcome api={api} appointmentId={appt.id} />}
       {(own || admin) && <VisitLabResults api={api} appointmentId={appt.id} zone={zone} practitioner={own} canAdd={open} />}
       <VisitActions
         api={api}
@@ -173,7 +175,7 @@ function Body({ zone, appt, profile, consultation, api, fhir, practitioner, own,
         plans={(own || admin) && !!patientId && open}
         practitionerId={own ? participant(appt, 'Practitioner')?.id : undefined}
       />
-      {appt.status === 'booked' && <Actions api={api} id={appt.id} practitioner={practitioner} started={at >= start} onChanged={onChanged} />}
+      {appt.status === 'booked' && <Actions api={api} id={appt.id} practitioner={practitioner} inPerson={inPerson} started={at >= start} onChanged={onChanged} />}
       {(own || admin) && <NoShowCorrection api={api} id={appt.id} start={start} status={appt.status} now={at} onChanged={onChanged} />}
     </>
   )
@@ -239,9 +241,11 @@ function Profile({ patient }: { patient: Patient }) {
   )
 }
 
-type ActionsProps = { api: ApiClient; id: string; practitioner: boolean; started: boolean; onChanged: (s: AppointmentStatus) => void }
+type ActionsProps = { api: ApiClient; id: string; practitioner: boolean; inPerson: boolean; started: boolean; onChanged: (s: AppointmentStatus) => void }
 
-function Actions({ api, id, practitioner, started, onChanged }: ActionsProps) {
+// Actions records a booked appointment's outcome and cancels it. An in-person visit is fulfilled only through its
+// signed report, once the patient has arrived (visit-close SPEC decision 8), so it is not marked fulfilled here.
+function Actions({ api, id, practitioner, inPerson, started, onChanged }: ActionsProps) {
   const t = useT()
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -267,9 +271,11 @@ function Actions({ api, id, practitioner, started, onChanged }: ActionsProps) {
       {practitioner && (
         <>
           <div className="actions">
-            <button type="button" className="primary" disabled={busy || !started} onClick={() => setStatus('fulfilled')}>
-              {t('calendar.markFulfilled')}
-            </button>
+            {!inPerson && (
+              <button type="button" className="primary" disabled={busy || !started} onClick={() => setStatus('fulfilled')}>
+                {t('calendar.markFulfilled')}
+              </button>
+            )}
             <button type="button" disabled={busy || !started} onClick={() => setStatus('noshow')}>
               {t('calendar.markNoShow')}
             </button>
@@ -303,6 +309,8 @@ function Actions({ api, id, practitioner, started, onChanged }: ActionsProps) {
 function actionMessage(t: T, code?: string): string {
   if (code === 'appointment_closed') return t('calendar.closed')
   if (code === 'appointment_not_started') return t('calendar.notStarted')
+  if (code === 'report_required') return t('visitReport.reportRequired')
+  if (code === 'visit_started') return t('visitReport.visitStarted')
   if (code === 'forbidden') return t('calendar.forbidden')
   if (code === 'not_found') return t('calendar.notFound')
   return t('common.somethingWrong')
