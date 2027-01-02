@@ -178,6 +178,8 @@ func div(f DraftField) string {
 		lines = []string{"—"}
 	case f.Type == FieldList:
 		tag, open, end = "li", "<ul>", "</ul>"
+	case f.Type == FieldDiagnoses:
+		lines, tag, open, end = diagnosisLines(f.Diagnoses), "li", "<ol>", "</ol>"
 	}
 	var b strings.Builder
 	b.WriteString(`<div xmlns="` + xhtmlNamespace + `">` + open)

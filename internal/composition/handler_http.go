@@ -27,6 +27,8 @@ type Documents interface {
 	Generate(ctx context.Context, c appointment.Caller, encounterID string, in Generate) (Draft, error)
 	Drafts(ctx context.Context, c appointment.Caller, encounterID string) ([]Draft, error)
 	Sign(ctx context.Context, c appointment.Caller, id string, values []Value, version int32) (Draft, error)
+	OpenVisitReport(ctx context.Context, c appointment.Caller, encounterID string) (Draft, error)
+	Save(ctx context.Context, c appointment.Caller, id string, values []Value, version int32) (Draft, error)
 	PDF(ctx context.Context, c appointment.Caller, id string) (io.ReadCloser, int64, error)
 	Terms(ctx context.Context, c appointment.Caller, id string) ([]SectionTerms, error)
 }

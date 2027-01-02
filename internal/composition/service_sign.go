@@ -27,9 +27,13 @@ import (
 // encounter's stream. The access, status and version are checked again once the
 // PDF is stored, so a revocation meanwhile signs nothing (and the object is deleted).
 //
+// The transcription consent is not needed: a report typed by hand is signed with the care consent only. A visit
+// report's diagnoses become Conditions through the same port, with their text, detail and rank (diagnoses).
+//
 // Refusals, audited: ErrNotFound, ErrForbidden, ErrConsentRequired, ErrNotPreliminary, ErrVersionMismatch, and a
 // *FieldsError of ErrInvalidValues (a value of no field, a field without or with two values, a value not of
-// its field's type) or ErrRequiredMissing (a required field left empty).
+// its field's type, a diagnosis with neither a code nor a text), ErrRequiredMissing (a required field left empty, a
+// required diagnoses field without a diagnosis) or ErrDiagnosisUnconfirmed.
 func (s *Service) Sign(ctx context.Context, c appointment.Caller, id string, values []Value, version int32) (Draft, error) {
 	var d Draft
 	var refused error
@@ -64,7 +68,7 @@ func (s *Service) Sign(ctx context.Context, c appointment.Caller, id string, val
 		if err := s.Conditions.Record(ctx, conditions); err != nil {
 			return err
 		}
-		if len(conditions) > 0 {
+		if counted(conditions) {
 			if err := s.Stats.EnqueueStatsRefresh(ctx, enc.OrganizationID, at); err != nil {
 				return err
 			}
@@ -149,49 +153,29 @@ func (s *Service) reach(ctx context.Context, c appointment.Caller, id string, fi
 	return d, enc, err
 }
 
-// merge sets each field to the practitioner's value, or returns the *FieldsError.
+// merge sets each field to the practitioner's value, or returns the *FieldsError: ErrInvalidValues (apply, every
+// field needing a value), ErrRequiredMissing (a required field left empty: a required diagnoses field needs at least
+// one diagnosis), ErrDiagnosisUnconfirmed (a filled coded field not confirmed). A diagnoses field needs no
+// confirmation: the practitioner picked each diagnosis, and the signature confirms it.
 func merge(fields []DraftField, values []Value) ([]DraftField, error) {
-	byKey := make(map[string]string, len(values))
+	out, err := apply(fields, values, true)
+	if err != nil {
+		return nil, err
+	}
 	confirmed := make(map[string]bool, len(values))
-	var bad, unconfirmed []string
 	for _, v := range values {
-		if _, twice := byKey[v.Key]; twice && !slices.Contains(bad, v.Key) {
-			bad = append(bad, v.Key)
-		}
-		byKey[v.Key], confirmed[v.Key] = v.Value, v.Confirmed
+		confirmed[v.Key] = v.Confirmed
 	}
-	unknown := false
-	for key := range byKey {
-		if !slices.ContainsFunc(fields, func(f DraftField) bool { return f.Key == key }) {
-			unknown = true
-		}
-	}
-	out := slices.Clone(fields)
-	var missing []string
-	for i, f := range out {
-		v, ok := byKey[f.Key]
-		value, typed := normalise(f.Type, v)
+	var missing, unconfirmed []string
+	for _, f := range out {
 		switch {
-		case !ok:
-			bad = append(bad, f.Key)
-		case slices.Contains(bad, f.Key):
-		case strings.TrimSpace(v) == "":
-			out[i].Field = Field{Key: f.Key, Missing: true}
-			if f.Required {
-				missing = append(missing, f.Key)
-			}
-		case !typed:
-			bad = append(bad, f.Key)
-		case f.Type == FieldCoded && !confirmed[f.Key]:
+		case f.Missing && f.Required:
+			missing = append(missing, f.Key)
+		case f.Type == FieldCoded && !f.Missing && !confirmed[f.Key]:
 			unconfirmed = append(unconfirmed, f.Key)
-		case value == f.Value && !f.Missing:
-		default:
-			out[i].Field = Field{Key: f.Key, Value: value}
 		}
 	}
 	switch {
-	case len(bad) > 0 || unknown:
-		return nil, &FieldsError{Err: ErrInvalidValues, Keys: inOrder(fields, bad)}
 	case len(missing) > 0:
 		return nil, &FieldsError{Err: ErrRequiredMissing, Keys: missing}
 	case len(unconfirmed) > 0:
@@ -200,21 +184,43 @@ func merge(fields []DraftField, values []Value) ([]DraftField, error) {
 	return out, nil
 }
 
-// diagnoses are the Conditions of the signed draft d: one per filled coded field, confirmed by the signature
-// (merge refused the unconfirmed), of the encounter's patient and clinic, recorded at by the signing role.
+// diagnoses are the Conditions of the signed draft d, of the encounter's patient and clinic, recorded at by the
+// signing role: one per filled coded field, confirmed by the signature (merge refused the unconfirmed), rank 1; and
+// one per diagnosis of a diagnoses field, ranked in its order (1 is the main one), with its code or, without one, its
+// text, its detail, and provisional when it is only suspected.
 func diagnoses(d Draft, enc encounter.Encounter, at time.Time) []condition.Condition {
 	var out []condition.Condition
-	for _, f := range d.Fields {
-		if f.Type != FieldCoded || f.Missing || f.Value == "" {
-			continue
+	add := func(key string, rank int, dg Diagnosis) {
+		status := condition.VerificationConfirmed
+		if dg.Provisional {
+			status = condition.VerificationProvisional
 		}
 		out = append(out, condition.Condition{
 			ID: newID(), RecordedAt: at, OrganizationID: enc.OrganizationID, PatientID: enc.PatientID, EncounterID: enc.ID,
-			DocumentID: d.ID, PractitionerRoleID: d.SignerRoleID, FieldKey: f.Key, Code: f.Value,
-			VerificationStatus: condition.VerificationConfirmed,
+			DocumentID: d.ID, PractitionerRoleID: d.SignerRoleID, FieldKey: key, Code: dg.Code, Text: dg.Text, Detail: dg.Detail,
+			VerificationStatus: status, Rank: int16(rank), //nolint:gosec // at most maxDiagnoses
 		})
 	}
+	for _, f := range d.Fields {
+		switch {
+		case f.Missing:
+		case f.Type == FieldCoded && f.Value != "":
+			add(f.Key, 1, Diagnosis{Code: f.Value})
+		case f.Type == FieldDiagnoses:
+			for i, dg := range f.Diagnoses {
+				add(f.Key, i+1, dg)
+			}
+		}
+	}
 	return out
+}
+
+// counted reports whether any of the Conditions is one the clinic's statistics count: confirmed, with a code
+// (decision 8).
+func counted(cs []condition.Condition) bool {
+	return slices.ContainsFunc(cs, func(c condition.Condition) bool {
+		return c.Code != "" && c.VerificationStatus == condition.VerificationConfirmed
+	})
 }
 
 // inOrder is the keys in the fields' order.
@@ -269,6 +275,8 @@ func document(d Draft) pdfdoc.Document {
 		case f.Missing:
 		case f.Type == FieldList:
 			sec.Items = strings.Split(f.Value, "\n")
+		case f.Type == FieldDiagnoses:
+			sec.Items = diagnosisLines(f.Diagnoses)
 		default:
 			sec.Paragraphs = []string{f.Value}
 		}
