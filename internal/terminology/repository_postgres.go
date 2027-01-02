@@ -647,3 +647,80 @@ func (r *postgresRepository) PutMKB10Synonym(ctx context.Context, s MKB10Synonym
 	}
 	return rows[0], !rows[0], nil
 }
+
+// NewPostgresDiagnosisRepository returns the DiagnosisRepository on db (salus_app), using the transaction in the
+// context when there is one.
+func NewPostgresDiagnosisRepository(db postgres.Querier) DiagnosisRepository {
+	return &postgresRepository{db: db}
+}
+
+func (r *postgresRepository) FoldText(ctx context.Context, text string) (string, error) {
+	return r.q(ctx).FoldText(ctx, text)
+}
+
+func (r *postgresRepository) MKB10Chapters(ctx context.Context) ([]MKB10Chapter, error) {
+	rows, err := r.q(ctx).MKB10Chapters(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]MKB10Chapter, len(rows))
+	for i, row := range rows {
+		out[i] = MKB10Chapter{Number: row.Number, Name: row.Name}
+	}
+	return out, nil
+}
+
+func (r *postgresRepository) MKB10Entries(ctx context.Context) ([]MKB10Entry, error) {
+	rows, err := r.q(ctx).MKB10Entries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []MKB10Entry
+	for _, row := range rows {
+		if n := len(out); n == 0 || out[n-1].Diagnosis.Code != row.Code {
+			out = append(out, MKB10Entry{Diagnosis: MKB10Diagnosis{
+				Code: row.Code, ParentCode: row.ParentCode, Source: row.Source, Level: row.Level,
+				Chapter: MKB10Chapter{Number: row.Chapter, Name: row.ChapterName},
+			}})
+		}
+		e := &out[len(out)-1]
+		e.Diagnosis.Labels = append(e.Diagnosis.Labels, MKB10Label{Language: row.Language, Label: row.Label, Status: row.Status, Preferred: row.Preferred})
+		e.Folded = append(e.Folded, row.Folded)
+	}
+	return out, nil
+}
+
+func (r *postgresRepository) SetClinic(ctx context.Context, org string) error {
+	return postgres.SetLocal(ctx, "app.organization_id", org)
+}
+
+func (r *postgresRepository) Favourites(ctx context.Context, role string) ([]string, error) {
+	id, ok := optionalUUID(role)
+	if !ok {
+		return []string{}, nil
+	}
+	return r.q(ctx).DiagnosisFavourites(ctx, id)
+}
+
+func (r *postgresRepository) AddFavourite(ctx context.Context, org, role, code string) error {
+	p := terminologydb.AddDiagnosisFavouriteParams{Code: code}
+	if err := p.PractitionerRoleID.Scan(role); err != nil {
+		return err
+	}
+	if err := p.OrganizationID.Scan(org); err != nil {
+		return err
+	}
+	err := r.q(ctx).AddDiagnosisFavourite(ctx, p)
+	if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.ConstraintName == "diagnosis_favourite_code_fkey" {
+		return ErrMKB10CodeNotFound
+	}
+	return err
+}
+
+func (r *postgresRepository) RemoveFavourite(ctx context.Context, role, code string) error {
+	id, ok := optionalUUID(role)
+	if !ok {
+		return nil
+	}
+	return r.q(ctx).RemoveDiagnosisFavourite(ctx, terminologydb.RemoveDiagnosisFavouriteParams{PractitionerRoleID: id, Code: code})
+}

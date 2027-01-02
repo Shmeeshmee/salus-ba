@@ -84,6 +84,7 @@ type Search struct {
 type Caller struct {
 	AccountID      string
 	OrganizationID string
+	PractitionerID string // the practitioner a staff account is; empty for the admin, reception and a patient
 	Staff          bool
 	Reviewer       bool
 }
@@ -249,4 +250,11 @@ type CandidateTerm struct {
 	Language string
 	Phrase   string
 	TermID   string
+}
+
+// MKB10Entry is an MKB-10 code as the search index reads it: the code with its labels, each label also as term_fold
+// folds it (Folded, in the labels' order).
+type MKB10Entry struct {
+	Folded    []string
+	Diagnosis MKB10Diagnosis
 }

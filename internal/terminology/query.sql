@@ -377,3 +377,35 @@ VALUES (@code, CAST(@language::text AS term_language), @label, false, @status)
 ON CONFLICT (code, language, label) DO UPDATE SET status = excluded.status
 WHERE NOT mkb10_label.preferred AND mkb10_label.status <> excluded.status
 RETURNING (xmax = 0)::boolean AS inserted;
+
+-- The MKB-10 list as the diagnosis picker reads it (plan visit-record, salus_app).
+
+-- name: FoldText :one
+SELECT term_fold(@text::text)::text AS folded;
+
+-- name: MKB10Chapters :many
+SELECT number, name FROM mkb10_chapter ORDER BY number;
+
+-- Every label of every code, with its code, in the source's order: the preferred labels first, then by language and
+-- label. Each label also folded, for the search's index.
+-- name: MKB10Entries :many
+SELECT c.code, c.chapter, ch.name AS chapter_name, c.level, coalesce(c.parent_code, '')::text AS parent_code, c.source,
+       l.language::text AS language, l.label, term_fold(l.label)::text AS folded, l.preferred, l.status
+FROM mkb10_code c
+JOIN mkb10_chapter ch ON ch.number = c.chapter
+JOIN mkb10_label l ON l.code = c.code
+ORDER BY c.position, l.preferred DESC, l.language, l.label;
+
+-- A practitioner role's favourite codes, the newest first (row-level secured to the clinic).
+-- name: DiagnosisFavourites :many
+SELECT code FROM diagnosis_favourite
+WHERE practitioner_role_id = @practitioner_role_id
+ORDER BY created_at DESC, code;
+
+-- name: AddDiagnosisFavourite :exec
+INSERT INTO diagnosis_favourite (practitioner_role_id, organization_id, code)
+VALUES (@practitioner_role_id, @organization_id, @code)
+ON CONFLICT (practitioner_role_id, code) DO NOTHING;
+
+-- name: RemoveDiagnosisFavourite :exec
+DELETE FROM diagnosis_favourite WHERE practitioner_role_id = @practitioner_role_id AND code = @code;

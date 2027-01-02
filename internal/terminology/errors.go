@@ -38,4 +38,6 @@ var (
 	ErrMKB10Source = errors.New("terminology: the MKB-10 import takes a source and a licence")
 	// ErrMKB10CodeNotFound is returned for an MKB-10 code that is not in the list.
 	ErrMKB10CodeNotFound = errors.New("terminology: no such MKB-10 code")
+	// ErrPatientNotFound is returned for a patient the practitioner may not see, or who does not exist.
+	ErrPatientNotFound = errors.New("terminology: no such patient")
 )
