@@ -6,7 +6,6 @@ import (
 	"crypto/sha1" //nolint:gosec // R4's Attachment.hash is SHA-1; it is no security control
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/Shmeeshmee/salus/internal/appointment"
@@ -263,26 +262,6 @@ func (s *Service) seal(ctx context.Context, d Draft) (PDF, error) {
 		return PDF{}, err
 	}
 	return p, s.Store.Put(ctx, ObjectKey(d.DocumentReferenceID), &sealed, int64(sealed.Len()))
-}
-
-// document is the signed draft as the PDF shows it: its title, when it was signed (UTC), and each field under
-// its label, a list as its items, a missing field as a dash.
-func document(d Draft) pdfdoc.Document {
-	doc := pdfdoc.Document{Created: d.SignedAt, Title: d.Title, Meta: []string{d.SignedAt.UTC().Format("2006-01-02 15:04") + " UTC"}}
-	for _, f := range d.Fields {
-		sec := pdfdoc.Section{Heading: f.Label}
-		switch {
-		case f.Missing:
-		case f.Type == FieldList:
-			sec.Items = strings.Split(f.Value, "\n")
-		case f.Type == FieldDiagnoses:
-			sec.Items = diagnosisLines(f.Diagnoses)
-		default:
-			sec.Paragraphs = []string{f.Value}
-		}
-		doc.Sections = append(doc.Sections, sec)
-	}
-	return doc
 }
 
 // signedEmail enqueues the patient's e-mail of a signed document, in the signing's transaction, unless the patient has

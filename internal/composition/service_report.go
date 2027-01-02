@@ -238,17 +238,3 @@ func diagnosesOf(v Value) ([]Diagnosis, bool) {
 	}
 	return out, true
 }
-
-// diagnosisLines are a diagnoses field's diagnoses as the PDF and the narrative show them, one line each, the main
-// one first: its code, its text, and its detail after a comma.
-func diagnosisLines(ds []Diagnosis) []string {
-	out := make([]string, len(ds))
-	for i, dg := range ds {
-		line := strings.TrimSpace(dg.Code + " " + dg.Text)
-		if dg.Detail != "" {
-			line += ", " + dg.Detail
-		}
-		out[i] = line
-	}
-	return out
-}
