@@ -1,10 +1,12 @@
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ConsultSide } from './ConsultPanels'
+import { Documents } from './Documents'
+import type { Code } from './diagnosis'
 import { useConsult, type DraftEvent, type Template } from './consult'
 import { renderInLanguage } from './i18n/renderInLanguage'
-import { newApiClient } from './api/client'
+import { newApiClient, type ApiClient } from './api/client'
 import { newFhirClient } from './api/fhir'
 import { allergiesOf, type PatientEntries } from './entries'
 import { consultSocket } from './live'
@@ -338,86 +340,229 @@ describe('Documents: diagnosis codes', () => {
     fields: [{ key: 'diagnosis', label: 'Placeholder diagnosis', required: false, type: 'coded' }],
   }
 
-  // suggested generates the diagnosis note with the code the drafting suggested.
-  async function suggested(options: Parameters<typeof fakeActions>[0] = {}) {
-    const docs = openDocuments({ templates: [note], ...options })
-    const id = (options.templates as Template[] | undefined)?.[0].id ?? note.id
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Template' }), { target: { value: id } })
-    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
-    await docs.answer(
-      draft({ template_id: note.id, fields: [{ key: 'diagnosis', value: 'J06.9', missing: false, source_segment_ids: ['a1000000-0000-4000-8000-000000000001'] }] }),
-    )
-    await screen.findByRole('textbox', { name: 'Placeholder diagnosis' })
-    return docs
+  // Synthetic codes in the shape of the MKB-10 list; the names are placeholders for the test, not medical advice.
+  const chapter = { number: 10, name: 'Placeholder chapter' }
+  const code = (c: string, local: string, latin: string): Code => ({
+    code: c,
+    level: 4,
+    parentCode: c.slice(0, 3),
+    chapter,
+    labels: [
+      { language: 'sr-Latn', label: local, preferred: true },
+      { language: 'la', label: latin, preferred: true },
+    ],
+    source: 'Batut',
+  })
+  const j069 = code('J06.9', 'Placeholder upper infection', 'Placeholder infectio superior')
+  const j189 = code('J18.9', 'Placeholder pneumonia', 'Placeholder pneumonia latina')
+  const j450 = code('J45.0', 'Placeholder asthma', 'Placeholder asthma latina')
+  const found: Record<string, Code[]> = { 'J06.9': [code('J06.8', 'Placeholder other', 'Placeholder alia'), j069], 'J18.9': [j189], astma: [j450] }
+
+  function Coded({ fake, actions, api, saveDelay }: { fake: Fake; actions: ReturnType<typeof fakeActions>['actions']; api: ApiClient; saveDelay?: number }) {
+    const [state, dispatch] = useConsult(fake.live, id, true)
+    return <Documents appointmentId={id} drafts={state.drafts} dispatch={dispatch} actions={actions} onSources={() => undefined} api={api} patientId="p-1" saveDelay={saveDelay} />
   }
 
-  it('asks to confirm a suggested code before the sign, then signs it as confirmed', async () => {
+  // suggested generates the diagnosis note with the code the drafting suggested, the picker on a fake list.
+  async function suggested(options: Parameters<typeof fakeActions>[0] = {}) {
+    const fake = fakeLive()
+    const acts = fakeActions({ templates: [note], ...options })
+    const list = fakeFetch({
+      'GET /me/diagnoses': () => Response.json({ favourites: [], recent: [], patient: [] }),
+      'GET /terminology/diagnoses': (r) => Response.json({ diagnoses: found[new URL(r.url).searchParams.get('q') ?? ''] ?? [] }),
+    })
+    renderInLanguage(<Coded fake={fake} actions={acts.actions} api={newApiClient(list.fetch)} />, 'en')
+    const template = (options.templates as Template[] | undefined)?.[0].id ?? note.id
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Template' }), { target: { value: template } })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    await act(async () =>
+      void acts.answer(draft({ template_id: note.id, fields: [{ key: 'diagnosis', value: 'J06.9', missing: false, source_segment_ids: ['a1000000-0000-4000-8000-000000000001'] }] })),
+    )
+    await screen.findByRole('group', { name: 'Placeholder diagnosis' })
+    return { ...acts, list, emit: (...m: Parameters<Fake['emit']>) => act(() => fake.emit(...m)) }
+  }
+
+  const chosen = () => screen.queryByRole('list', { name: 'Chosen diagnoses' })?.textContent ?? ''
+  const confirmBox = () => screen.getByRole('checkbox', { name: 'I confirm this diagnosis code' }) as HTMLInputElement
+  const signNow = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Sign' }))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sign' }))
+  }
+
+  it('shows a drafted code with its name from the list, in the picker in place of a text box', async () => {
+    const { list } = await suggested()
+    await waitFor(() => expect(chosen()).toContain('Placeholder upper infection'))
+    expect(chosen()).toContain('J06.9')
+    expect(screen.queryByRole('textbox', { name: 'Placeholder diagnosis' })).toBeNull()
+    expect(screen.getByRole('combobox', { name: 'Search the MKB-10 list by code or name' })).toBeTruthy()
+    expect(list.requests.map((r) => new URL(r.url).search)).toContain('?q=J06.9&limit=5')
+  })
+
+  it('asks to confirm a drafted code before the sign, then signs it as confirmed', async () => {
     const { signed } = await suggested()
-    const confirm = screen.getByRole('checkbox', { name: 'I confirm this diagnosis code' }) as HTMLInputElement
-    expect(confirm.checked).toBe(false)
+    expect(confirmBox().checked).toBe(false)
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign' }))
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect((await screen.findByRole('alert')).textContent).toBe('Confirm each diagnosis code before you sign.')
     expect(signed).toEqual([])
 
-    fireEvent.click(confirm)
+    fireEvent.click(confirmBox())
     expect(screen.queryByRole('alert')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Sign' }))
-    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sign' }))
+    signNow()
     await screen.findByText('Signed. This document is final.')
     expect(signed).toEqual([['c1000000-0000-4000-8000-000000000001', 1, [{ key: 'diagnosis', value: 'J06.9', confirmed: true }]]])
   })
 
-  it('takes a code the practitioner typed as confirmed', async () => {
+  it('replaces the drafted code with one chosen by name, which counts as confirmed', async () => {
     const { signed } = await suggested()
-    fireEvent.change(field('Placeholder diagnosis'), { target: { value: 'J45.0' } })
-    expect((screen.getByRole('checkbox', { name: 'I confirm this diagnosis code' }) as HTMLInputElement).checked).toBe(true)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search the MKB-10 list by code or name' }), { target: { value: 'astma' } })
+    fireEvent.click(await screen.findByRole('option', { name: 'J45.0 Placeholder asthma' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sign' }))
-    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sign' }))
+    await waitFor(() => expect(chosen()).toContain('J45.0'))
+    expect(chosen()).toContain('Placeholder asthma')
+    expect(chosen()).not.toContain('J06.9')
+    expect(confirmBox().checked).toBe(true)
+    signNow()
     await screen.findByText('Signed. This document is final.')
     expect(signed[0][2]).toEqual([{ key: 'diagnosis', value: 'J45.0', confirmed: true }])
   })
 
-  it('asks for no confirmation of an empty code', async () => {
-    await suggested()
-    fireEvent.change(field('Placeholder diagnosis'), { target: { value: '' } })
+  it('empties the field when the code is removed, and asks for no confirmation of it', async () => {
+    const { signed } = await suggested()
+    fireEvent.click(screen.getByRole('button', { name: /^Remove J06\.9/ }))
+    expect(chosen()).toBe('')
     expect(screen.queryByRole('checkbox')).toBeNull()
+    signNow()
+    await screen.findByText('Signed. This document is final.')
+    expect(signed[0][2]).toEqual([{ key: 'diagnosis', value: '', confirmed: false }])
   })
 
   it('flags the codes a refused sign names as unconfirmed', async () => {
     await suggested({ failSign: { unconfirmed: ['diagnosis'] } })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'I confirm this diagnosis code' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Sign' }))
-    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sign' }))
+    fireEvent.click(confirmBox())
+    signNow()
 
     expect((await screen.findByRole('alert')).textContent).toBe('Confirm each diagnosis code before you sign.')
-    expect(field('Placeholder diagnosis').getAttribute('aria-invalid')).toBe('true')
-    const confirm = screen.getByRole('checkbox', { name: 'I confirm this diagnosis code' }) as HTMLInputElement
-    expect(confirm.checked).toBe(false)
+    const group = screen.getByRole('group', { name: 'Placeholder diagnosis' })
+    expect(group.getAttribute('aria-invalid')).toBe('true')
+    expect(confirmBox().checked).toBe(false)
 
-    fireEvent.click(confirm)
+    fireEvent.click(confirmBox())
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(field('Placeholder diagnosis').getAttribute('aria-invalid')).toBeNull()
+    expect(group.getAttribute('aria-invalid')).toBeNull()
   })
 
-  it('takes back a confirmation when the code changes under it', async () => {
+  it('takes back a confirmation when the code changes under it, and names the new code', async () => {
     const { emit } = await suggested()
-    fireEvent.click(screen.getByRole('checkbox', { name: 'I confirm this diagnosis code' }))
+    fireEvent.click(confirmBox())
     emit(draft({ template_id: note.id, version_id: 2, fields: [{ key: 'diagnosis', value: 'J18.9', missing: false, source_segment_ids: ['a1000000-0000-4000-8000-000000000001'] }] }))
-    await screen.findByDisplayValue('J18.9')
-    expect((screen.getByRole('checkbox', { name: 'I confirm this diagnosis code' }) as HTMLInputElement).checked).toBe(false)
+    await waitFor(() => expect(chosen()).toContain('Placeholder pneumonia'))
+    expect(confirmBox().checked).toBe(false)
   })
 
   it('asks to confirm a code the server takes as a diagnosis though the template no longer says so', async () => {
     const plain: Template = { ...note, fields: [{ key: 'diagnosis', label: 'Placeholder diagnosis', required: false, type: 'text' }] }
-    await suggested({ templates: [plain], failSign: { unconfirmed: ['diagnosis'] } })
+    const fake = fakeLive()
+    const acts = fakeActions({ templates: [plain], failSign: { unconfirmed: ['diagnosis'] } })
+    const list = fakeFetch({
+      'GET /me/diagnoses': () => Response.json({ favourites: [], recent: [], patient: [] }),
+      'GET /terminology/diagnoses': () => Response.json({ diagnoses: [j069] }),
+    })
+    renderInLanguage(<Coded fake={fake} actions={acts.actions} api={newApiClient(list.fetch)} />, 'en')
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Template' }), { target: { value: plain.id } })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    await act(async () => void acts.answer(draft({ template_id: plain.id, fields: [{ key: 'diagnosis', value: 'J06.9', missing: false }] })))
+    await screen.findByRole('textbox', { name: 'Placeholder diagnosis' })
     expect(screen.queryByRole('checkbox')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Sign' }))
-    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sign' }))
+    signNow()
 
     expect(await screen.findByRole('checkbox', { name: 'I confirm this diagnosis code' })).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'Placeholder diagnosis' })).toBeTruthy()
+  })
+
+  // The visit report of a video visit (SPEC decision 1): its diagnoses field is the picker's list, signed as such.
+  it('signs the diagnoses of a visit report chosen with the picker, and blocks the sign while there are none', async () => {
+    const report: Template = {
+      id: 'd1000000-0000-4000-8000-000000000004',
+      title: 'Placeholder visit report',
+      language: 'en',
+      fields: [{ key: 'diagnoses', label: 'Placeholder diagnoses', required: true, type: 'diagnoses' }],
+    }
+    const fake = fakeLive()
+    const acts = fakeActions({ templates: [report] })
+    const list = fakeFetch({
+      'GET /me/diagnoses': () => Response.json({ favourites: [], recent: [], patient: [] }),
+      'GET /terminology/diagnoses': (r) => Response.json({ diagnoses: found[new URL(r.url).searchParams.get('q') ?? ''] ?? [] }),
+    })
+    renderInLanguage(<Coded fake={fake} actions={acts.actions} api={newApiClient(list.fetch)} />, 'en')
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Template' }), { target: { value: report.id } })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    await act(async () => void acts.answer(draft({ template_id: report.id, fields: [{ key: 'diagnoses', value: '', missing: true }] })))
+    const group = await screen.findByRole('group', { name: 'Placeholder diagnoses' })
+    expect(screen.queryByRole('textbox', { name: 'Placeholder diagnoses' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(group.getAttribute('aria-invalid')).toBe('true')
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search the MKB-10 list by code or name' }), { target: { value: 'astma' } })
+    fireEvent.click(await screen.findByRole('option', { name: 'J45.0 Placeholder asthma' }))
+    await waitFor(() => expect(chosen()).toContain('J45.0'))
+    expect(screen.queryByRole('checkbox', { name: 'I confirm this diagnosis code' })).toBeNull()
+    signNow()
+    await screen.findByText('Signed. This document is final.')
+    expect(acts.signed[0][2]).toEqual([{ key: 'diagnoses', value: '', diagnoses: [{ code: 'J45.0', text: 'Placeholder asthma' }] }])
+    expect(screen.getByText('J45.0 Placeholder asthma')).toBeTruthy()
+  })
+
+  // The visit report of a video visit is saved while typing, like an in-person one: a reload loses nothing.
+  it('saves the edits and diagnoses of a visit report while typing, as the draft was read', async () => {
+    const report: Template = {
+      id: 'd1000000-0000-4000-8000-000000000004',
+      title: 'Placeholder visit report',
+      language: 'en',
+      fields: [
+        { key: 'anamnesis', label: 'Placeholder anamnesis', required: true },
+        { key: 'diagnoses', label: 'Placeholder diagnoses', required: true, type: 'diagnoses' },
+      ],
+    }
+    const fake = fakeLive()
+    const acts = fakeActions({ templates: [report] })
+    const fields = [
+      { key: 'anamnesis', value: '', missing: true },
+      { key: 'diagnoses', value: '', missing: true },
+    ]
+    let version = 1
+    const list = fakeFetch({
+      'GET /me/diagnoses': () => Response.json({ favourites: [], recent: [], patient: [] }),
+      'GET /terminology/diagnoses': (r) => Response.json({ diagnoses: found[new URL(r.url).searchParams.get('q') ?? ''] ?? [] }),
+      'PATCH /drafts/c1000000-0000-4000-8000-000000000001': () => {
+        version++
+        return Response.json(draft({ template_id: report.id, version_id: version, fields }).payload)
+      },
+    })
+    renderInLanguage(<Coded fake={fake} actions={acts.actions} api={newApiClient(list.fetch)} saveDelay={10} />, 'en')
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Template' }), { target: { value: report.id } })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    await act(async () => void acts.answer(draft({ template_id: report.id, fields })))
+
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Placeholder anamnesis' }), { target: { value: 'Placeholder anamnesis typed' } })
+    const patches = () => list.requests.filter((r) => r.method === 'PATCH')
+    await waitFor(() => expect(patches()).toHaveLength(1))
+    expect(patches()[0].headers.get('If-Match')).toBe('W/"1"')
+    expect(await patches()[0].clone().json()).toEqual({ fields: [{ key: 'anamnesis', value: 'Placeholder anamnesis typed' }] })
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search the MKB-10 list by code or name' }), { target: { value: 'astma' } })
+    fireEvent.click(await screen.findByRole('option', { name: 'J45.0 Placeholder asthma' }))
+    await waitFor(() => expect(patches()).toHaveLength(2))
+    expect(patches()[1].headers.get('If-Match')).toBe('W/"2"')
+    expect(await patches()[1].clone().json()).toEqual({
+      fields: [
+        { key: 'anamnesis', value: 'Placeholder anamnesis typed' },
+        { key: 'diagnoses', value: '', diagnoses: [{ code: 'J45.0', text: 'Placeholder asthma' }] },
+      ],
+    })
   })
 })
 

@@ -27,6 +27,8 @@ type Documents interface {
 	Generate(ctx context.Context, c appointment.Caller, encounterID string, in Generate) (Draft, error)
 	Drafts(ctx context.Context, c appointment.Caller, encounterID string) ([]Draft, error)
 	Sign(ctx context.Context, c appointment.Caller, id string, values []Value, version int32) (Draft, error)
+	OpenVisitReport(ctx context.Context, c appointment.Caller, encounterID string) (Draft, error)
+	Save(ctx context.Context, c appointment.Caller, id string, values []Value, version int32) (Draft, error)
 	PDF(ctx context.Context, c appointment.Caller, id string) (io.ReadCloser, int64, error)
 	Terms(ctx context.Context, c appointment.Caller, id string) ([]SectionTerms, error)
 }
@@ -53,6 +55,8 @@ func (h *HTTPHandler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /document-templates/{id}", h.updateTemplate)
 	mux.HandleFunc("POST /encounters/{id}/drafts", h.generate)
 	mux.HandleFunc("GET /encounters/{id}/drafts", h.drafts)
+	mux.HandleFunc("POST /encounters/{id}/visit-report", h.openVisitReport)
+	mux.HandleFunc("PATCH /drafts/{id}", h.save)
 	mux.HandleFunc("POST /drafts/{id}/sign", h.sign)
 	mux.HandleFunc("GET /document-references/{id}/content", h.content)
 	mux.HandleFunc("GET /compositions/{id}/terms", h.terms)

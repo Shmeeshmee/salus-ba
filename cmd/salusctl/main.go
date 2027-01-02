@@ -8,6 +8,8 @@
 //	salusctl terminology import-explanations <explanations.jsonl>   the drafted plain-language explanations, as unreviewed
 //	salusctl terminology import-flags <translation-flags.jsonl>   wrong labels found, marked as needing changes
 //	salusctl terminology export -o <terms.csv> [-status unreviewed|approved|needs_changes]   the term list for the curator
+//	salusctl mkb10 import -source <s> -licence <l> <mkb10.csv>    Batut's MKB-10 list
+//	salusctl mkb10 import-synonyms <synonyms.csv>                 the codes' everyday names, as draft
 //	salusctl document-templates seed -clinic <id> <template.json>...      the dev seed of placeholder templates
 //	salusctl conditions unconfirmed                               the backfilled diagnoses nobody confirmed (SAL-19)
 //	salusctl trends build <2026-10 | 2026-Q3 | 2026-W44>          a missed build of the platform figures (SAL-21)
@@ -52,7 +54,7 @@ import (
 	"github.com/Shmeeshmee/salus/pkg/postgres"
 )
 
-const usage = "usage: salusctl create-clinic -name <name> -admin-email <e-mail> | reset-mfa <account-id> | term-reviewer grant|revoke <account-id> | terminology import|export | document-templates seed | conditions unconfirmed | trends build <period> | subscription plan|start-trial|mark-paid|status | signup list|approve | datarequest list|show|answer|extend|reopen-account | demo-seed"
+const usage = "usage: salusctl create-clinic -name <name> -admin-email <e-mail> | reset-mfa <account-id> | term-reviewer grant|revoke <account-id> | terminology import|export | mkb10 import|import-synonyms | document-templates seed | conditions unconfirmed | trends build <period> | subscription plan|start-trial|mark-paid|status | signup list|approve | datarequest list|show|answer|extend|reopen-account | demo-seed"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -137,6 +139,8 @@ func runOn(ctx context.Context, args []string, stdout io.Writer, devCluster stri
 		return s.createClinic(ctx, args[1:], stdout)
 	case "terminology":
 		return s.terminologyCommand(ctx, args[1:], stdout)
+	case "mkb10":
+		return mkb10Command(ctx, terminology.NewMKB10Importer(terminology.NewPostgresMKB10CurationRepository(pool), tx), args[1:], stdout)
 	case "document-templates":
 		return s.templatesCommand(ctx, args[1:], stdout)
 	case "conditions":

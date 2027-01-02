@@ -36,7 +36,7 @@ func TestSign_RecordsAConfirmedConditionPerCodedField(t *testing.T) {
 	c := f.conditions.recorded[0]
 	want := condition.Condition{
 		ID: c.ID, RecordedAt: now, OrganizationID: clinicA, PatientID: patientA, EncounterID: encA, DocumentID: d.ID,
-		PractitionerRoleID: roleA1, FieldKey: "diagnosis", Code: "J06.9", VerificationStatus: condition.VerificationConfirmed,
+		PractitionerRoleID: roleA1, FieldKey: "diagnosis", Code: "J06.9", VerificationStatus: condition.VerificationConfirmed, Rank: 1,
 	}
 	if !fhir.IsUUID(c.ID) || c != want {
 		t.Errorf("recorded %+v, want %+v", c, want)

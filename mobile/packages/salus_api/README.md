@@ -85,6 +85,7 @@ Class | Method | HTTP request | Description
 *AppointmentsApi* | [**cancelAppointment**](doc//AppointmentsApi.md#cancelappointment) | **POST** /appointments/{id}/cancel | Cancel an appointment
 *AppointmentsApi* | [**cancelForPatient**](doc//AppointmentsApi.md#cancelforpatient) | **POST** /clinic/appointments/{id}/cancel | Cancel a patient's visit
 *AppointmentsApi* | [**confirmAppointment**](doc//AppointmentsApi.md#confirmappointment) | **POST** /appointments/{id}/confirm | The patient confirms they will come
+*AppointmentsApi* | [**finishVisit**](doc//AppointmentsApi.md#finishvisit) | **POST** /clinic/appointments/{id}/visit/finish | Finish an in-person visit
 *AppointmentsApi* | [**getAppointmentActions**](doc//AppointmentsApi.md#getappointmentactions) | **GET** /appointments/{id}/actions | What the patient may do with their appointment now
 *AppointmentsApi* | [**getAppointmentSettings**](doc//AppointmentsApi.md#getappointmentsettings) | **GET** /clinic/appointment-settings | The admin's clinic's appointment settings
 *AppointmentsApi* | [**getDeskDay**](doc//AppointmentsApi.md#getdeskday) | **GET** /clinic/desk/today | The desk's visits of a day
@@ -95,6 +96,7 @@ Class | Method | HTTP request | Description
 *AppointmentsApi* | [**rescheduleForPatient**](doc//AppointmentsApi.md#rescheduleforpatient) | **POST** /clinic/appointments/{id}/reschedule | Move a patient's visit to another slot
 *AppointmentsApi* | [**setAppointmentSettings**](doc//AppointmentsApi.md#setappointmentsettings) | **PUT** /clinic/appointment-settings | Replace the admin's clinic's appointment settings
 *AppointmentsApi* | [**setAppointmentStatus**](doc//AppointmentsApi.md#setappointmentstatus) | **POST** /appointments/{id}/status | Mark an appointment fulfilled or no-show, or correct it
+*AppointmentsApi* | [**startVisit**](doc//AppointmentsApi.md#startvisit) | **POST** /clinic/appointments/{id}/visit | Start an in-person visit
 *AttachmentsApi* | [**deleteBinary**](doc//AttachmentsApi.md#deletebinary) | **DELETE** /binaries/{id} | Remove a file from an answer
 *AttachmentsApi* | [**getBinary**](doc//AttachmentsApi.md#getbinary) | **GET** /binaries/{id} | Read a file's status
 *AttachmentsApi* | [**getBinaryContent**](doc//AttachmentsApi.md#getbinarycontent) | **GET** /binaries/{id}/content | Download a file
@@ -193,6 +195,8 @@ Class | Method | HTTP request | Description
 *DocumentsApi* | [**getDocumentTerms**](doc//DocumentsApi.md#getdocumentterms) | **GET** /compositions/{id}/terms | The explained terms of a document
 *DocumentsApi* | [**listDocumentTemplates**](doc//DocumentsApi.md#listdocumenttemplates) | **GET** /document-templates | The clinic's document templates
 *DocumentsApi* | [**listDrafts**](doc//DocumentsApi.md#listdrafts) | **GET** /encounters/{id}/drafts | The encounter's drafts
+*DocumentsApi* | [**openVisitReport**](doc//DocumentsApi.md#openvisitreport) | **POST** /encounters/{id}/visit-report | Open the visit report
+*DocumentsApi* | [**saveDraft**](doc//DocumentsApi.md#savedraft) | **PATCH** /drafts/{id} | Save a draft while typing
 *DocumentsApi* | [**signDraft**](doc//DocumentsApi.md#signdraft) | **POST** /drafts/{id}/sign | Sign a draft
 *DocumentsApi* | [**updateDocumentTemplate**](doc//DocumentsApi.md#updatedocumenttemplate) | **PUT** /document-templates/{id} | Edit a document template
 *HealthApi* | [**getHealth**](doc//HealthApi.md#gethealth) | **GET** /healthz | Liveness
@@ -286,17 +290,22 @@ Class | Method | HTTP request | Description
 *SignupApi* | [**saveClinicSetup**](doc//SignupApi.md#saveclinicsetup) | **PUT** /clinic/setup | Save the setup wizard's progress
 *SignupApi* | [**startSignup**](doc//SignupApi.md#startsignup) | **POST** /signup | Sign a clinic up
 *SignupApi* | [**verifySignup**](doc//SignupApi.md#verifysignup) | **POST** /signup/verify | Verify a clinic's signup
+*TerminologyApi* | [**addFavouriteDiagnosis**](doc//TerminologyApi.md#addfavouritediagnosis) | **PUT** /me/diagnoses/favourites/{code} | Add a favourite diagnosis
+*TerminologyApi* | [**browseDiagnoses**](doc//TerminologyApi.md#browsediagnoses) | **GET** /terminology/diagnoses/browse | Browse the MKB-10 list
 *TerminologyApi* | [**editDiagnosisGroupName**](doc//TerminologyApi.md#editdiagnosisgroupname) | **PUT** /terminology/diagnosis-groups/{code}/names/{language} | Edit a diagnosis group's name
 *TerminologyApi* | [**editTermTranslation**](doc//TerminologyApi.md#edittermtranslation) | **PUT** /terminology/terms/{id}/translations/{language} | Edit a term's labels in one language
+*TerminologyApi* | [**getMyDiagnoses**](doc//TerminologyApi.md#getmydiagnoses) | **GET** /me/diagnoses | The practitioner's diagnoses before anything is typed
 *TerminologyApi* | [**getTermExplanations**](doc//TerminologyApi.md#gettermexplanations) | **GET** /terminology/explanations | The plain-language explanations of the terms
 *TerminologyApi* | [**getTermReviewProgress**](doc//TerminologyApi.md#gettermreviewprogress) | **GET** /terminology/review/progress | How far the review is in each language
 *TerminologyApi* | [**listDiagnosisGroupReview**](doc//TerminologyApi.md#listdiagnosisgroupreview) | **GET** /terminology/review/diagnosis-groups | The diagnosis groups' names in one language, for review
 *TerminologyApi* | [**listDiagnosisGroups**](doc//TerminologyApi.md#listdiagnosisgroups) | **GET** /terminology/diagnosis-groups | The diagnosis groups, named in a language
 *TerminologyApi* | [**listPlaces**](doc//TerminologyApi.md#listplaces) | **GET** /places | The places of a clinic's location
 *TerminologyApi* | [**listTermReview**](doc//TerminologyApi.md#listtermreview) | **GET** /terminology/review | The review queue of the medical terms in one language
+*TerminologyApi* | [**removeFavouriteDiagnosis**](doc//TerminologyApi.md#removefavouritediagnosis) | **DELETE** /me/diagnoses/favourites/{code} | Remove a favourite diagnosis
 *TerminologyApi* | [**reviewDiagnosisGroupName**](doc//TerminologyApi.md#reviewdiagnosisgroupname) | **POST** /terminology/diagnosis-groups/{code}/names/{language}/review | Approve a diagnosis group's name or mark it as needing changes
 *TerminologyApi* | [**reviewTermExplanation**](doc//TerminologyApi.md#reviewtermexplanation) | **POST** /terminology/terms/{id}/explanations/{language}/review | Approve a term's explanation, or mark it as needing changes
 *TerminologyApi* | [**reviewTermTranslation**](doc//TerminologyApi.md#reviewtermtranslation) | **POST** /terminology/terms/{id}/translations/{language}/review | Approve a term's labels in one language, or mark them as needing changes
+*TerminologyApi* | [**searchDiagnoses**](doc//TerminologyApi.md#searchdiagnoses) | **GET** /terminology/diagnoses | Search the MKB-10 list
 *TerminologyApi* | [**searchTerminology**](doc//TerminologyApi.md#searchterminology) | **GET** /terminology/search | Search the medical terminology
 *TerminologyApi* | [**writeTermExplanation**](doc//TerminologyApi.md#writetermexplanation) | **PUT** /terminology/terms/{id}/explanations/{language} | Write a term's explanation in one language
 *WaitlistApi* | [**acceptWaitlistOffer**](doc//WaitlistApi.md#acceptwaitlistoffer) | **POST** /waitlist/offers/{id}/accept | The patient accepts an offered slot, which books it
@@ -428,6 +437,7 @@ Class | Method | HTTP request | Description
  - [DraftMessage](doc//DraftMessage.md)
  - [DraftValue](doc//DraftValue.md)
  - [Drafts](doc//Drafts.md)
+ - [EarlierDiagnosis](doc//EarlierDiagnosis.md)
  - [EditDiagnosisGroupNameRequest](doc//EditDiagnosisGroupNameRequest.md)
  - [EditMessageRequest](doc//EditMessageRequest.md)
  - [EnrolRequest](doc//EnrolRequest.md)
@@ -459,11 +469,17 @@ Class | Method | HTTP request | Description
  - [Location](doc//Location.md)
  - [LoginRequest](doc//LoginRequest.md)
  - [LoginResponse](doc//LoginResponse.md)
+ - [MKB10Browse](doc//MKB10Browse.md)
+ - [MKB10Chapter](doc//MKB10Chapter.md)
+ - [MKB10Diagnosis](doc//MKB10Diagnosis.md)
+ - [MKB10DiagnosisList](doc//MKB10DiagnosisList.md)
+ - [MKB10Label](doc//MKB10Label.md)
  - [MedicationStatementInput](doc//MedicationStatementInput.md)
  - [MedicationStatus](doc//MedicationStatus.md)
  - [MessagePage](doc//MessagePage.md)
  - [MessageRevision](doc//MessageRevision.md)
  - [MessageRevisions](doc//MessageRevisions.md)
+ - [MyDiagnoses](doc//MyDiagnoses.md)
  - [NewWaitlistEntry](doc//NewWaitlistEntry.md)
  - [NewWebhook](doc//NewWebhook.md)
  - [NoShowFlags](doc//NoShowFlags.md)
@@ -529,6 +545,7 @@ Class | Method | HTTP request | Description
  - [SaveDeviceRequest](doc//SaveDeviceRequest.md)
  - [SaveDiagnosticReportRequest](doc//SaveDiagnosticReportRequest.md)
  - [SaveDocumentTemplateRequest](doc//SaveDocumentTemplateRequest.md)
+ - [SaveDraftRequest](doc//SaveDraftRequest.md)
  - [SaveLocationRequest](doc//SaveLocationRequest.md)
  - [SavePatientRequest](doc//SavePatientRequest.md)
  - [SaveQuestionnaireRequest](doc//SaveQuestionnaireRequest.md)
@@ -595,6 +612,8 @@ Class | Method | HTTP request | Description
  - [UpdateMeRequest](doc//UpdateMeRequest.md)
  - [VerifyRequest](doc//VerifyRequest.md)
  - [VerifySignupRequest](doc//VerifySignupRequest.md)
+ - [VisitDiagnosis](doc//VisitDiagnosis.md)
+ - [VisitEncounter](doc//VisitEncounter.md)
  - [VisitMode](doc//VisitMode.md)
  - [WaitlistEntry](doc//WaitlistEntry.md)
  - [WaitlistEntryList](doc//WaitlistEntryList.md)

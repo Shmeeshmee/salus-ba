@@ -39,6 +39,7 @@ tables:
   data_request_change: {owner: datarequest, personal_data: true} # a request's append-only status history (00071, 5.0)
   data_request_export: {owner: datarequest, personal_data: true} # a patient's own export: the key of its archive of their data (00074, D2)
   device: {owner: location, personal_data: false} # a device of a location a service may require (00080, 6.0)
+  diagnosis_favourite: {owner: terminology, personal_data: true} # a practitioner role's favourite MKB-10 codes (00088, visit-record)
   diagnosis_group: {owner: terminology, personal_data: false}
   diagnosis_group_name: {owner: terminology, personal_data: false}
   diagnosis_group_range: {owner: terminology, personal_data: false}
@@ -55,6 +56,9 @@ tables:
   invoice_line: {owner: invoice, personal_data: true} # a receipt's lines (00059)
   invoice_sequence: {owner: invoice, personal_data: false} # the clinic's receipt numbers (00059)
   location: {owner: location, personal_data: false} # a clinic's site: name, address, phone, time zone (00080, 6.0)
+  mkb10_chapter: {owner: terminology, personal_data: false} # the MKB-10 chapters (00088, visit-record)
+  mkb10_code: {owner: terminology, personal_data: false} # the MKB-10 codes, Batut's open data (00088, visit-record)
+  mkb10_label: {owner: terminology, personal_data: false} # the MKB-10 names and synonyms (00088, visit-record)
   medication_statement: {owner: medicationstatement, personal_data: true} # 00043, SAL-41
   medication_statement_provenance: {owner: medicationstatement, personal_data: true} # 00053, SAL-41
   notification_delivery: {owner: notification, personal_data: true} # which channel a reminder or offer went through (00055, SAL-33)

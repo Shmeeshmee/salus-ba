@@ -250,7 +250,28 @@ func (f *fakeQuestionnaires) Titles(ctx context.Context, c questionnaire.Caller,
 type fakeConditions struct {
 	err       error
 	confirmed map[string][]condition.FieldCode // the confirmed fields and their codes by document
+	earlier   map[string][]condition.Condition // the Conditions by encounter
 	asked     []string
+}
+
+// OfEncounters gives the Conditions of the encounters, logging each as the read condition audits.
+func (f *fakeConditions) OfEncounters(ctx context.Context, c appointment.Caller, encounterIDs []string) ([]condition.Condition, error) {
+	if err := pvInTx(ctx); err != nil {
+		return nil, err
+	}
+	f.asked = append(f.asked, encounterIDs...)
+	if f.err != nil {
+		return nil, f.err
+	}
+	var out []condition.Condition
+	for _, id := range encounterIDs {
+		for _, cond := range f.earlier[id] {
+			if cond.OrganizationID == c.OrganizationID {
+				out = append(out, cond)
+			}
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeConditions) Confirmed(ctx context.Context, c appointment.Caller, documentIDs []string) (map[string][]condition.FieldCode, error) {

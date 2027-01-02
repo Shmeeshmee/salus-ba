@@ -171,7 +171,8 @@ func New(ctx context.Context, cfg config.Config, lk config.LiveKit, files config
 			appointment.NewStaffHandler(appointments, deskCaller(accounts, patients), log).Routes, // clinic-cms F2
 			videosession.NewHandler(sessions, appointmentCaller(accounts, patients), log).Routes,
 			encounter.NewHandler(encounters, appointmentCaller(accounts, patients), fhirBase, log).Routes,
-		}, slices.Concat(questionnaireAPI, consultAPI, terminologyRoutes(pool, audit, tx, accounts, log), []func(*http.ServeMux){chatAPI, clinicStatsRoutes(pool, audit, tx, clinicStatsCaller(accounts, roles), log, practiceSources{clinics, schedules, appointments})}, newHistory(historyPorts{pool: pool, audit: audit, tx: tx, encounters: encounters, documents: documents, timeline: timeline, clinics: clinics, roles: roles, appointments: appointments, allergies: entries.allergies, medications: entries.medications, caller: appointmentCaller(accounts, patients)}, log), entries.routes, chatNotificationRoutes(chatNotificationPorts{pool: pool, audit: audit, tx: tx, consents: consents, accounts: accounts, patients: patients, box: k.webhooks}, log), []func(*http.ServeMux){reminderRoutes(pool, audit, tx, accounts, patients, log), priceListRoutes(prices, accounts, log), locationRoutes(sites, accounts, served, log)},
+			encounter.NewVisitHandler(encounters, appointmentCaller(accounts, patients), log).Routes, // visit-record 1.1
+		}, slices.Concat(questionnaireAPI, consultAPI, terminologyRoutes(pool, audit, tx, accounts, log), []func(*http.ServeMux){chatAPI, clinicStatsRoutes(pool, audit, tx, clinicStatsCaller(accounts, roles), log, practiceSources{clinics, schedules, appointments})}, newHistory(historyPorts{pool: pool, audit: audit, tx: tx, encounters: encounters, documents: documents, timeline: timeline, clinics: clinics, roles: roles, appointments: appointments, allergies: entries.allergies, medications: entries.medications, caller: appointmentCaller(accounts, patients), accounts: accounts}, log), entries.routes, chatNotificationRoutes(chatNotificationPorts{pool: pool, audit: audit, tx: tx, consents: consents, accounts: accounts, patients: patients, box: k.webhooks}, log), []func(*http.ServeMux){reminderRoutes(pool, audit, tx, accounts, patients, log), priceListRoutes(prices, accounts, log), locationRoutes(sites, accounts, served, log)},
 			[]func(*http.ServeMux){invoiceRoutes(invoicePorts{pool: pool, audit: audit, tx: tx, jobs: jobs, clinics: clinics, appointments: appointments, consents: consents, care: appointment.NewFacts(appointmentRepo), prices: prices, sites: sites, accounts: accounts, patients: patients}, log)}, // receipts (clinic-cms C)
 			[]func(*http.ServeMux){carePlanRoutes(carePlanPorts{pool: pool, audit: audit, tx: tx, appointments: appointments, care: appointment.NewFacts(appointmentRepo), roles: roles, consents: consents, prices: prices, accounts: accounts, patients: patients}, log)},                             // treatment plans (clinic-cms TP1)
 			subscriptionRoutes(pool, audit, tx, accounts, clinics, cfg.Seller, log), // membership (clinic-cms D)
@@ -359,9 +360,10 @@ func newConsultRecord(p consultPorts, caller func(ctx context.Context) (appointm
 	})
 	transcriptHandler := transcript.NewHTTPHandler(transcripts, suggestion.NewCommandHandler(suggestions, log), caller, clock.System{}, log)
 	documentsFHIR := composition.NewFHIRHandler(documents, caller, fhirBase, log)
+	documentsHTTP := composition.NewHTTPHandler(documents, caller, log)
 	return []func(*http.ServeMux){
 		transcriptHandler.Routes,
-		composition.NewHTTPHandler(documents, caller, log).Routes,
+		documentsHTTP.Routes,
 		documentsFHIR.Routes,
 		condition.NewFHIRHandler(condition.NewReads(condition.ReadPorts{
 			Repo: condition.NewPostgresReadRepository(p.pool), Encounters: p.encounters, Audit: p.audit, Tx: p.tx,
@@ -758,6 +760,7 @@ func terminologyCaller(accounts *auth.Service) func(ctx context.Context) (termin
 			return terminology.Caller{}, false, err
 		}
 		c.Staff = m.Admin || m.PractitionerID != ""
+		c.PractitionerID = m.PractitionerID
 		c.Reviewer = c.Staff && m.TermReviewer
 		return c, true, nil
 	}

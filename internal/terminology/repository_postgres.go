@@ -578,3 +578,149 @@ func (r *postgresRepository) DrugLabelled(ctx context.Context, id, label string)
 	}
 	return atc.String, true, nil
 }
+
+// NewPostgresMKB10CurationRepository returns the MKB10CurationRepository on db, which must connect as the owner:
+// salus_app may only read the list.
+func NewPostgresMKB10CurationRepository(db postgres.Querier) MKB10CurationRepository {
+	return &postgresRepository{db: db}
+}
+
+func (r *postgresRepository) PutMKB10List(ctx context.Context, src MKB10Source, chapters []MKB10Chapter, rows []MKB10Row) (MKB10Report, error) {
+	q := r.q(ctx)
+	ch := terminologydb.UpsertMKB10ChaptersParams{Numbers: make([]int16, len(chapters)), Names: make([]string, len(chapters))}
+	for i, c := range chapters {
+		ch.Numbers[i], ch.Names[i] = c.Number, c.Name
+	}
+	renamed, err := q.UpsertMKB10Chapters(ctx, ch)
+	if err != nil {
+		return MKB10Report{}, err
+	}
+	codes := terminologydb.UpsertMKB10CodesParams{
+		Codes: make([]string, len(rows)), Positions: make([]int32, len(rows)), Chapters: make([]int16, len(rows)),
+		Levels: make([]int16, len(rows)), ParentCodes: make([]string, len(rows)), Source: src.Source, Licence: src.Licence,
+	}
+	namesSR, namesLA := make([]string, len(rows)), make([]string, len(rows))
+	for i, row := range rows {
+		codes.Codes[i], codes.Positions[i], codes.Chapters[i], codes.Levels[i] = row.Code, int32(row.Position), row.Chapter, row.Level
+		if row.Level == MKB10Level4 {
+			codes.ParentCodes[i] = row.Code[:3]
+		}
+		namesSR[i], namesLA[i] = row.NameSR, row.NameLA
+	}
+	if err := q.ParkMKB10Positions(ctx, terminologydb.ParkMKB10PositionsParams{Codes: codes.Codes, Positions: codes.Positions}); err != nil {
+		return MKB10Report{}, err
+	}
+	changed, err := q.UpsertMKB10Codes(ctx, codes)
+	if err != nil {
+		return MKB10Report{}, err
+	}
+	report := MKB10Report{ChaptersRenamed: len(renamed)}
+	for _, inserted := range changed {
+		if inserted {
+			report.CodesCreated++
+		} else {
+			report.CodesUpdated++
+		}
+	}
+	report.CodesUnchanged = len(rows) - len(changed)
+	removed, err := q.DeleteReplacedMKB10Names(ctx, terminologydb.DeleteReplacedMKB10NamesParams{Codes: codes.Codes, NamesSr: namesSR, NamesLa: namesLA})
+	if err != nil {
+		return MKB10Report{}, err
+	}
+	written, err := q.UpsertMKB10Names(ctx, terminologydb.UpsertMKB10NamesParams{Codes: codes.Codes, NamesSr: namesSR, NamesLa: namesLA})
+	if err != nil {
+		return MKB10Report{}, err
+	}
+	report.NamesRemoved, report.NamesWritten = int(removed), len(written)
+	return report, nil
+}
+
+func (r *postgresRepository) PutMKB10Synonym(ctx context.Context, s MKB10SynonymRow) (bool, bool, error) {
+	rows, err := r.q(ctx).PutMKB10Synonym(ctx, terminologydb.PutMKB10SynonymParams{
+		Code: s.Code, Language: s.Language, Label: s.Label, Status: s.Status,
+	})
+	if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.ConstraintName == "mkb10_label_code_fkey" {
+		return false, false, ErrMKB10CodeNotFound
+	}
+	if err != nil || len(rows) == 0 {
+		return false, false, err
+	}
+	return rows[0], !rows[0], nil
+}
+
+// NewPostgresDiagnosisRepository returns the DiagnosisRepository on db (salus_app), using the transaction in the
+// context when there is one.
+func NewPostgresDiagnosisRepository(db postgres.Querier) DiagnosisRepository {
+	return &postgresRepository{db: db}
+}
+
+func (r *postgresRepository) FoldText(ctx context.Context, text string) (string, error) {
+	return r.q(ctx).FoldText(ctx, text)
+}
+
+func (r *postgresRepository) MKB10Chapters(ctx context.Context) ([]MKB10Chapter, error) {
+	rows, err := r.q(ctx).MKB10Chapters(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]MKB10Chapter, len(rows))
+	for i, row := range rows {
+		out[i] = MKB10Chapter{Number: row.Number, Name: row.Name}
+	}
+	return out, nil
+}
+
+func (r *postgresRepository) MKB10Entries(ctx context.Context) ([]MKB10Entry, error) {
+	rows, err := r.q(ctx).MKB10Entries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []MKB10Entry
+	for _, row := range rows {
+		if n := len(out); n == 0 || out[n-1].Diagnosis.Code != row.Code {
+			out = append(out, MKB10Entry{Diagnosis: MKB10Diagnosis{
+				Code: row.Code, ParentCode: row.ParentCode, Source: row.Source, Level: row.Level,
+				Chapter: MKB10Chapter{Number: row.Chapter, Name: row.ChapterName},
+			}})
+		}
+		e := &out[len(out)-1]
+		e.Diagnosis.Labels = append(e.Diagnosis.Labels, MKB10Label{Language: row.Language, Label: row.Label, Status: row.Status, Preferred: row.Preferred})
+		e.Folded = append(e.Folded, row.Folded)
+	}
+	return out, nil
+}
+
+func (r *postgresRepository) SetClinic(ctx context.Context, org string) error {
+	return postgres.SetLocal(ctx, "app.organization_id", org)
+}
+
+func (r *postgresRepository) Favourites(ctx context.Context, role string) ([]string, error) {
+	id, ok := optionalUUID(role)
+	if !ok {
+		return []string{}, nil
+	}
+	return r.q(ctx).DiagnosisFavourites(ctx, id)
+}
+
+func (r *postgresRepository) AddFavourite(ctx context.Context, org, role, code string) error {
+	p := terminologydb.AddDiagnosisFavouriteParams{Code: code}
+	if err := p.PractitionerRoleID.Scan(role); err != nil {
+		return err
+	}
+	if err := p.OrganizationID.Scan(org); err != nil {
+		return err
+	}
+	err := r.q(ctx).AddDiagnosisFavourite(ctx, p)
+	if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.ConstraintName == "diagnosis_favourite_code_fkey" {
+		return ErrMKB10CodeNotFound
+	}
+	return err
+}
+
+func (r *postgresRepository) RemoveFavourite(ctx context.Context, role, code string) error {
+	id, ok := optionalUUID(role)
+	if !ok {
+		return nil
+	}
+	return r.q(ctx).RemoveDiagnosisFavourite(ctx, terminologydb.RemoveDiagnosisFavouriteParams{PractitionerRoleID: id, Code: code})
+}

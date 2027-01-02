@@ -14,6 +14,7 @@ class DocumentTemplate {
   /// Returns a new [DocumentTemplate] instance.
   DocumentTemplate({
     required this.id,
+    this.kind,
     required this.title,
     required this.language,
     required this.status,
@@ -25,6 +26,9 @@ class DocumentTemplate {
   });
 
   String id;
+
+  /// The clinic's own document, or its visit report with fixed fields; document when absent.
+  DocumentTemplateKindEnum? kind;
 
   String title;
 
@@ -48,6 +52,7 @@ class DocumentTemplate {
       identical(this, other) ||
       other is DocumentTemplate &&
           other.id == id &&
+          other.kind == kind &&
           other.title == title &&
           other.language == language &&
           other.status == status &&
@@ -61,6 +66,7 @@ class DocumentTemplate {
   int get hashCode =>
       // ignore: unnecessary_parenthesis
       (id.hashCode) +
+      (kind == null ? 0 : kind!.hashCode) +
       (title.hashCode) +
       (language.hashCode) +
       (status.hashCode) +
@@ -72,11 +78,16 @@ class DocumentTemplate {
 
   @override
   String toString() =>
-      'DocumentTemplate[id=$id, title=$title, language=$language, status=$status, typeCode=$typeCode, fields=$fields, translations=$translations, lastUpdated=$lastUpdated, versionId=$versionId]';
+      'DocumentTemplate[id=$id, kind=$kind, title=$title, language=$language, status=$status, typeCode=$typeCode, fields=$fields, translations=$translations, lastUpdated=$lastUpdated, versionId=$versionId]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
     json[r'id'] = this.id;
+    if (this.kind != null) {
+      json[r'kind'] = this.kind;
+    } else {
+      json[r'kind'] = null;
+    }
     json[r'title'] = this.title;
     json[r'language'] = this.language;
     json[r'status'] = this.status;
@@ -140,6 +151,7 @@ class DocumentTemplate {
 
       return DocumentTemplate(
         id: mapValueOfType<String>(json, r'id')!,
+        kind: DocumentTemplateKindEnum.fromJson(json[r'kind']),
         title: mapValueOfType<String>(json, r'title')!,
         language: Language.fromJson(json[r'language'])!,
         status: DocumentTemplateStatusEnum.fromJson(json[r'status'])!,
@@ -215,6 +227,90 @@ class DocumentTemplate {
     'lastUpdated',
     'versionId',
   };
+}
+
+/// The clinic's own document, or its visit report with fixed fields; document when absent.
+enum DocumentTemplateKindEnum {
+  document._(r'document'),
+  visitReport._(r'visit-report'),
+  ;
+
+  /// Instantiate a new enum with the provided value.
+  const DocumentTemplateKindEnum._(this._value);
+
+  /// The underlying value of this enum member.
+  final String _value;
+
+  @override
+  String toString() => _value;
+
+  /// Encodes this enum as a value suitable for JSON.
+  String toJson() => _value;
+
+  /// Returns the instance of [DocumentTemplateKindEnum] that was successfully decoded
+  /// from the passed [value] on success, null otherwise.
+  static DocumentTemplateKindEnum? fromJson(dynamic value) =>
+      DocumentTemplateKindEnumTypeTransformer().decode(value);
+
+  /// Returns a [List] containing instances of [DocumentTemplateKindEnum]
+  /// that were successfully decoded from the passed [JSON][json].
+  static List<DocumentTemplateKindEnum> listFromJson(
+    dynamic json, {
+    bool growable = false,
+  }) {
+    final result = <DocumentTemplateKindEnum>[];
+    if (json is List && json.isNotEmpty) {
+      for (final row in json) {
+        final value = DocumentTemplateKindEnum.fromJson(row);
+        if (value != null) {
+          result.add(value);
+        }
+      }
+    }
+    return result.toList(growable: growable);
+  }
+}
+
+/// Transformation class that can [encode] an instance of [DocumentTemplateKindEnum] to String,
+/// and [decode] dynamic data back to [DocumentTemplateKindEnum].
+class DocumentTemplateKindEnumTypeTransformer {
+  factory DocumentTemplateKindEnumTypeTransformer() =>
+      _instance ??= const DocumentTemplateKindEnumTypeTransformer._();
+
+  const DocumentTemplateKindEnumTypeTransformer._();
+
+  String encode(DocumentTemplateKindEnum data) => data._value;
+
+  /// Returns the instance of [DocumentTemplateKindEnum] that was successfully decoded
+  /// from the passed [data] value on success, null otherwise.
+  ///
+  /// If [allowNull] is true and the [dynamic value][data] cannot be decoded successfully,
+  /// then null is returned. However, if [allowNull] is false and the [dynamic value][data]
+  /// cannot be decoded successfully, then an [UnimplementedError] is thrown.
+  ///
+  /// The [allowNull] is very handy when an API changes and a new enum value is added or removed,
+  /// and users are still using an old app with the old code.
+  DocumentTemplateKindEnum? decode(dynamic data, {bool allowNull = true}) {
+    if (data is DocumentTemplateKindEnum) {
+      return data;
+    }
+    if (data != null) {
+      switch (data) {
+        case r'document':
+          return DocumentTemplateKindEnum.document;
+        case r'visit-report':
+          return DocumentTemplateKindEnum.visitReport;
+        default:
+          if (!allowNull) {
+            throw ArgumentError('Unknown enum value to decode: $data');
+          }
+      }
+    }
+    return null;
+  }
+
+  /// The singleton instance of this transformer.
+  static DocumentTemplateKindEnumTypeTransformer? _instance;
 }
 
 enum DocumentTemplateStatusEnum {

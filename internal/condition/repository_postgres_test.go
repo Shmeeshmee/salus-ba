@@ -55,7 +55,7 @@ func seedSigned(t *testing.T, owner *pgxpool.Pool) signed {
 func (s signed) condition(key, code, status string, at time.Time) condition.Condition {
 	return condition.Condition{
 		ID: "00000000-0000-4000-8000-0000000001" + fmt.Sprintf("%02x", key[0]), RecordedAt: at, OrganizationID: s.clinic, PatientID: s.patient, EncounterID: s.encounter, DocumentID: s.document,
-		PractitionerRoleID: s.role, FieldKey: key, Code: code, VerificationStatus: status,
+		PractitionerRoleID: s.role, FieldKey: key, Code: code, VerificationStatus: status, Rank: 1,
 	}
 }
 
@@ -205,5 +205,92 @@ func TestReadRepository_ReadsTheConfirmedFields(t *testing.T) {
 	}
 	if got := read("00000000-0000-4000-8000-0000000000ff"); len(got) != 0 {
 		t.Errorf("another clinic: %v, want none", got)
+	}
+}
+
+// visitReport is a visit report's diagnoses field of s: a confirmed coded main diagnosis, a confirmed one without a
+// code with its text and detail, a suspected (provisional) coded one, and an unconfirmed backfilled one of another
+// field. Synthetic, placeholder wording.
+func (s signed) visitReport(at time.Time) []condition.Condition {
+	main := s.condition("v", "J06.9", condition.VerificationConfirmed, at)
+	main.ID, main.Rank = "00000000-0000-4000-8000-000000000301", 1
+	uncoded := s.condition("v", "", condition.VerificationConfirmed, at)
+	uncoded.ID, uncoded.Rank, uncoded.Text, uncoded.Detail = "00000000-0000-4000-8000-000000000302", 2, "Placeholder diagnosis text", "Placeholder detail"
+	suspected := s.condition("v", "I10", condition.VerificationProvisional, at)
+	suspected.ID, suspected.Rank = "00000000-0000-4000-8000-000000000303", 3
+	backfilled := s.condition("w", "K21.0", condition.VerificationUnconfirmed, at.Add(-time.Hour))
+	backfilled.ID, backfilled.Rank = "00000000-0000-4000-8000-000000000304", 1
+	return []condition.Condition{main, uncoded, suspected, backfilled}
+}
+
+// The statistics (clinicstats and trends, both built on Diagnoses) count a confirmed, coded diagnosis only: never
+// one without a code, nor a suspected one, of the same visit report.
+func TestRepository_TheStatisticsIgnoreUncodedAndSuspectedDiagnoses(t *testing.T) {
+	t.Parallel()
+	owner, app := pgtest.NewAppDatabase(t)
+	s := seedSigned(t, owner)
+	at := time.Date(2026, 11, 2, 9, 30, 0, 0, time.UTC)
+	if err := inClinic(t, app, s.clinic, func(ctx context.Context) error {
+		return condition.NewPostgresRepository(app).Insert(ctx, s.visitReport(at))
+	}); err != nil {
+		t.Fatalf("the clinic inserts the visit report's diagnoses: %v", err)
+	}
+	got, err := condition.NewPostgresRepository(statsPool(t, owner)).Diagnoses(t.Context(), s.clinic, at.Add(-2*time.Hour), at.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Code != "J06.9" {
+		t.Errorf("Diagnoses = %+v, want only the confirmed coded J06.9", got)
+	}
+}
+
+// A visit report's diagnoses read back with their text, detail, rank and status; a patient's earlier ones are the
+// clinic's confirmed and suspected Conditions of the encounters, newest first, in rank order; the role's recent codes
+// are the ones it recorded, confirmed or suspected, never an uncoded one. Another clinic sees none.
+func TestReadRepository_ReadsTheVisitReportsDiagnoses(t *testing.T) {
+	t.Parallel()
+	owner, app := pgtest.NewAppDatabase(t)
+	s := seedSigned(t, owner)
+	at := time.Date(2026, 11, 2, 9, 30, 0, 0, time.UTC)
+	cs := s.visitReport(at)
+	if err := inClinic(t, app, s.clinic, func(ctx context.Context) error {
+		return condition.NewPostgresRepository(app).Insert(ctx, cs)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var byID condition.Condition
+	var earlier []condition.Condition
+	var recent []string
+	read := func(clinic string) error {
+		return inClinic(t, app, clinic, func(ctx context.Context) error {
+			r := condition.NewPostgresReadRepository(app)
+			var err error
+			if byID, err = r.ByID(ctx, cs[1].ID); err != nil && !errors.Is(err, condition.ErrNotFound) {
+				return err
+			}
+			if earlier, err = r.OfEncounters(ctx, clinic, []string{s.encounter, "nope"}); err != nil {
+				return err
+			}
+			recent, err = r.Recent(ctx, clinic, s.role, 10)
+			return err
+		})
+	}
+	if err := read(s.clinic); err != nil {
+		t.Fatal(err)
+	}
+	want := cs[1]
+	want.VersionID, want.LastUpdated = 1, byID.LastUpdated
+	if byID.LastUpdated.IsZero() || byID != want {
+		t.Errorf("ByID = %+v, want %+v", byID, want)
+	}
+	if len(earlier) != 3 || earlier[0].ID != cs[0].ID || earlier[1].Text != "Placeholder diagnosis text" || earlier[1].Code != "" ||
+		earlier[2].VerificationStatus != condition.VerificationProvisional || earlier[2].Rank != 3 {
+		t.Errorf("OfEncounters = %+v, want the visit report's three in rank order", earlier)
+	}
+	if !slices.Equal(recent, []string{"I10", "J06.9"}) {
+		t.Errorf("Recent = %v, want I10 and J06.9", recent)
+	}
+	if err := read("00000000-0000-4000-8000-0000000000ff"); err != nil || len(earlier) != 0 || len(recent) != 0 {
+		t.Errorf("another clinic: %v, %v, %v", earlier, recent, err)
 	}
 }

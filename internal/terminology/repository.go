@@ -112,3 +112,36 @@ type GroupReviewRepository interface {
 	// PutGroupName stores n, as it is, as the group's name in n.Language, updated at at.
 	PutGroupName(ctx context.Context, group string, n GroupName, at time.Time) error
 }
+
+// MKB10CurationRepository writes the MKB-10 list: salusctl's, on the owner's connection (salus_app may only read it).
+type MKB10CurationRepository interface {
+	// PutMKB10List writes the chapters' names and the codes of rows, with source and licence, inserting the new codes
+	// and updating the changed ones (never deleting one: a favourite or a diagnosis may name it), and makes each
+	// row's names its preferred, reviewed sr-Latn and la labels, replacing other names and keeping the synonyms. It
+	// runs in the transaction in ctx, and counts what it changed.
+	PutMKB10List(ctx context.Context, source MKB10Source, chapters []MKB10Chapter, rows []MKB10Row) (MKB10Report, error)
+	// PutMKB10Synonym inserts s as a synonym, or sets its status, and reports whether it inserted or updated it; a
+	// label that is a source's name is left as it is. ErrMKB10CodeNotFound when there is no code s.Code.
+	PutMKB10Synonym(ctx context.Context, s MKB10SynonymRow) (created, updated bool, err error)
+}
+
+// DiagnosisRepository reads the MKB-10 list and keeps a practitioner role's favourite codes, on salus_app. The
+// favourites are row-level secured to the clinic SetClinic names, inside the caller's transaction.
+type DiagnosisRepository interface {
+	// FoldText returns text folded as the labels are indexed (term_fold: lower case, without accents).
+	FoldText(ctx context.Context, text string) (string, error)
+	// MKB10Chapters returns the chapters by number.
+	MKB10Chapters(ctx context.Context) ([]MKB10Chapter, error)
+	// MKB10Entries returns every code of the list in the source's order, with its chapter, its source and its labels:
+	// the preferred ones first, then by language and label.
+	MKB10Entries(ctx context.Context) ([]MKB10Entry, error)
+	// SetClinic scopes the rest of the transaction to the clinic org.
+	SetClinic(ctx context.Context, org string) error
+	// Favourites returns the role's favourite codes, the newest first.
+	Favourites(ctx context.Context, role string) ([]string, error)
+	// AddFavourite adds code to the favourites of the role of the clinic org, leaving one already there as it is;
+	// ErrMKB10CodeNotFound when the list has no such code.
+	AddFavourite(ctx context.Context, org, role, code string) error
+	// RemoveFavourite removes code from the role's favourites, if it is there.
+	RemoveFavourite(ctx context.Context, role, code string) error
+}

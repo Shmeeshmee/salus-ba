@@ -75,7 +75,7 @@ func inScope(t *testing.T, app *pgxpool.Pool, clinic, patient string, fn func(ct
 func (s seeded) encounter(i int, at time.Time) encounter.Encounter {
 	return encounter.Encounter{
 		AppointmentID: s.appts[i], OrganizationID: s.clinic, PatientID: s.patient, PractitionerRoleID: s.role,
-		Status: encounter.StatusInProgress, PeriodStart: at,
+		Status: encounter.StatusInProgress, Class: encounter.ClassVirtual, PeriodStart: at,
 	}
 }
 
@@ -107,6 +107,28 @@ func TestStart_StoresTheFirstEncounterAndReturnsItAfterwards(t *testing.T) {
 	again, created, err := startIn(t, app, s, s.encounter(0, at.Add(time.Minute)))
 	if err != nil || created || again != first {
 		t.Errorf("second Start() = %+v, %t, %v; want the first %+v", again, created, err, first)
+	}
+}
+
+// Start stores the class it is given: AMB for an in-person visit, read back as such.
+func TestStart_StoresTheClass(t *testing.T) {
+	t.Parallel()
+	owner, app := pgtest.NewAppDatabase(t)
+	at := time.Date(2030, 1, 7, 9, 2, 0, 0, time.UTC)
+	s := seedDB(t, owner, at)
+	e := s.encounter(1, at)
+	e.Class = encounter.ClassAmbulatory
+	got, created, err := startIn(t, app, s, e)
+	if err != nil || !created || got.Class != encounter.ClassAmbulatory {
+		t.Fatalf("Start() = %+v, %t, %v; want class AMB, created", got, created, err)
+	}
+	var byID encounter.Encounter
+	err = inScope(t, app, s.clinic, "", func(ctx context.Context, r encounter.Repository) error {
+		byID, err = r.ByID(ctx, got.ID)
+		return err
+	})
+	if err != nil || byID.Class != encounter.ClassAmbulatory {
+		t.Errorf("ByID() = %+v, %v; want class AMB", byID, err)
 	}
 }
 

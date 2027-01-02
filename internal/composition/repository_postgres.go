@@ -365,3 +365,82 @@ func draftOf(row compositiondb.DraftRow) (Draft, error) {
 }
 
 func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
+
+func (r *postgresRepository) VisitReport(ctx context.Context, org string) (Template, error) {
+	var uorg pgtype.UUID
+	if uorg.Scan(org) != nil {
+		return Template{}, ErrTemplateNotFound
+	}
+	row, err := r.q(ctx).VisitReportTemplate(ctx, uorg)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Template{}, ErrTemplateNotFound
+	}
+	if err != nil {
+		return Template{}, err
+	}
+	return r.withTranslations(ctx, compositiondb.TemplateRow(row))
+}
+
+func (r *postgresRepository) InsertVisitReport(ctx context.Context, org string, c TemplateContent, at time.Time) (Template, error) {
+	var uorg pgtype.UUID
+	if uorg.Scan(org) != nil {
+		return Template{}, errors.New("composition: the clinic id is not a UUID")
+	}
+	fields, err := json.Marshal(c.Fields)
+	if err != nil {
+		return Template{}, err
+	}
+	row, err := r.q(ctx).InsertVisitReportTemplate(ctx, compositiondb.InsertVisitReportTemplateParams{
+		OrganizationID: uorg, Title: c.Title, Language: compositiondb.Language(c.Language), TypeCode: c.TypeCode, Fields: fields, At: ts(at),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return r.VisitReport(ctx, org)
+	}
+	if err != nil {
+		return Template{}, err
+	}
+	return r.replaceTranslations(ctx, compositiondb.TemplateRow(row), c.Translations)
+}
+
+func (r *postgresRepository) OpenDraft(ctx context.Context, d Draft, at time.Time) (Draft, bool, error) {
+	var enc, tpl pgtype.UUID
+	if enc.Scan(d.EncounterID) != nil || tpl.Scan(d.TemplateID) != nil {
+		return Draft{}, false, errors.New("composition: an id is not a UUID")
+	}
+	fields, err := json.Marshal(d.Fields)
+	if err != nil {
+		return Draft{}, false, err
+	}
+	id, err := r.q(ctx).InsertOpenDraft(ctx, compositiondb.InsertOpenDraftParams{
+		EncounterID: enc, TemplateID: tpl, Language: compositiondb.Language(d.Language), Title: d.Title, TypeCode: d.TypeCode,
+		Fields: fields, At: ts(at),
+	})
+	created := err == nil
+	if errors.Is(err, pgx.ErrNoRows) {
+		id, err = r.q(ctx).OpenDraft(ctx, compositiondb.OpenDraftParams{EncounterID: enc, TemplateID: tpl})
+	}
+	if err != nil {
+		return Draft{}, false, err
+	}
+	out, err := r.Draft(ctx, id.String(), false)
+	return out, created, err
+}
+
+func (r *postgresRepository) SaveFields(ctx context.Context, d Draft, at time.Time) (Draft, error) {
+	var id pgtype.UUID
+	if id.Scan(d.ID) != nil {
+		return Draft{}, ErrNotFound
+	}
+	fields, err := json.Marshal(d.Fields)
+	if err != nil {
+		return Draft{}, err
+	}
+	_, err = r.q(ctx).SaveFields(ctx, compositiondb.SaveFieldsParams{ID: id, VersionID: d.VersionID, Fields: fields, At: ts(at)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Draft{}, ErrVersionMismatch
+	}
+	if err != nil {
+		return Draft{}, err
+	}
+	return r.Draft(ctx, d.ID, false)
+}

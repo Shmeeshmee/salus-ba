@@ -156,7 +156,7 @@ export function ConsultSide({ appointmentId, state, dispatch, actions, zone, end
       </div>
       <div className="side-panel" role="tabpanel" id={`${id}-documents`} aria-labelledby={`${id}-documents-tab`} hidden={tab !== 'documents'}>
         {entries && <AllergyWarning entries={entries.state} />}
-        <Documents appointmentId={appointmentId} drafts={state.drafts} dispatch={dispatch} actions={actions} onSources={show} />
+        <Documents appointmentId={appointmentId} patientId={entries?.state.patientId} drafts={state.drafts} dispatch={dispatch} actions={actions} onSources={show} />
       </div>
       {entries && (
         <div className="side-panel" role="tabpanel" id={`${id}-entries`} aria-labelledby={`${id}-entries-tab`} hidden={tab !== 'entries'}>

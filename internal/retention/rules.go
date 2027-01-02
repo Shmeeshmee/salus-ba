@@ -201,6 +201,13 @@ func termReviewRules() []Rule {
 			Basis: "The operator's grant of the term list's review permission to a staff account (GDPR Art. 6(1)(b), (f)): kept while granted; revoking it deletes the row, and so does deleting the account (foreign key)",
 			Then:  ThenKeep,
 		},
+		{
+			Table: "diagnosis_favourite",
+			Basis: "A practitioner's favourite diagnosis codes, their working preference in the clinic (GDPR Art. 6(1)(b), (f)): " +
+				"kept while the role exists and deleted with it (foreign key); while the role is inactive, restricted like " +
+				"practitioner_role (plan visit-record)",
+			Then: ThenRestrict,
+		},
 	}
 }
 

@@ -153,6 +153,7 @@ lib/model/draft_field.dart
 lib/model/draft_message.dart
 lib/model/draft_value.dart
 lib/model/drafts.dart
+lib/model/earlier_diagnosis.dart
 lib/model/edit_diagnosis_group_name_request.dart
 lib/model/edit_message_request.dart
 lib/model/enrol_request.dart
@@ -189,6 +190,12 @@ lib/model/medication_status.dart
 lib/model/message_page.dart
 lib/model/message_revision.dart
 lib/model/message_revisions.dart
+lib/model/mkb10_browse.dart
+lib/model/mkb10_chapter.dart
+lib/model/mkb10_diagnosis.dart
+lib/model/mkb10_diagnosis_list.dart
+lib/model/mkb10_label.dart
+lib/model/my_diagnoses.dart
 lib/model/new_waitlist_entry.dart
 lib/model/new_webhook.dart
 lib/model/no_show_flags.dart
@@ -254,6 +261,7 @@ lib/model/save_care_plan_request_steps_inner.dart
 lib/model/save_device_request.dart
 lib/model/save_diagnostic_report_request.dart
 lib/model/save_document_template_request.dart
+lib/model/save_draft_request.dart
 lib/model/save_location_request.dart
 lib/model/save_patient_request.dart
 lib/model/save_questionnaire_request.dart
@@ -320,6 +328,8 @@ lib/model/unavailable.dart
 lib/model/update_me_request.dart
 lib/model/verify_request.dart
 lib/model/verify_signup_request.dart
+lib/model/visit_diagnosis.dart
+lib/model/visit_encounter.dart
 lib/model/visit_mode.dart
 lib/model/waitlist_entry.dart
 lib/model/waitlist_entry_list.dart

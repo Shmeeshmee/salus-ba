@@ -3,6 +3,7 @@ package condition_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,6 +55,7 @@ func TestRecord_WritesTheConditions(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := valid()
+	want.Rank = 1 // the rank of a Condition given none
 	if len(repo.inserted) != 1 || !fhir.IsUUID(repo.inserted[0].ID) {
 		t.Fatalf("inserted %+v, want one with a new id", repo.inserted)
 	}
@@ -70,6 +72,12 @@ func TestRecord_RefusesAConditionTheModelDoesNotTake(t *testing.T) {
 		"no field key":         func(c *condition.Condition) { c.FieldKey = "" },
 		"no recording time":    func(c *condition.Condition) { c.RecordedAt = time.Time{} },
 		"a patient not a UUID": func(c *condition.Condition) { c.PatientID = "ada" },
+		"no code and no text":  func(c *condition.Condition) { c.Code = "" },
+		"an untrimmed text":    func(c *condition.Condition) { c.Code, c.Text = "", " Placeholder " },
+		"a text too long":      func(c *condition.Condition) { c.Code, c.Text = "", strings.Repeat("č", 501) },
+		"a detail too long":    func(c *condition.Condition) { c.Detail = strings.Repeat("d", 1001) },
+		"an untrimmed detail":  func(c *condition.Condition) { c.Detail = "left\n" },
+		"a negative rank":      func(c *condition.Condition) { c.Rank = -1 },
 	} {
 		c := valid()
 		edit(&c)
@@ -141,5 +149,25 @@ func TestRecord_WritesNothingForNoConditions(t *testing.T) {
 	repo := &fakeRepo{err: errors.New("not called")}
 	if err := condition.NewService(repo).Record(context.Background(), nil); err != nil {
 		t.Errorf("Record(nil) = %v", err)
+	}
+}
+
+// A visit report's diagnoses: one without a code has its text, any has a detail and its rank in the field, and a
+// suspected one is provisional. Each is written as given.
+func TestRecord_TakesUncodedAndProvisionalDiagnosesWithDetails(t *testing.T) {
+	main, suspected := valid(), valid()
+	main.Code, main.Text, main.Detail, main.Rank = "", "Placeholder diagnosis text", "Placeholder detail", 1
+	suspected.Code, suspected.Rank, suspected.VerificationStatus = "L72.1", 2, condition.VerificationProvisional
+	suspected.Text, suspected.Detail = strings.Repeat("t", 500), strings.Repeat("ž", 1000)
+	repo := &fakeRepo{}
+	if err := condition.NewService(repo).Record(context.Background(), []condition.Condition{main, suspected}); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.inserted) != 2 {
+		t.Fatalf("inserted %+v", repo.inserted)
+	}
+	main.ID, suspected.ID = repo.inserted[0].ID, repo.inserted[1].ID
+	if repo.inserted[0] != main || repo.inserted[1] != suspected {
+		t.Errorf("inserted %+v, want %+v and %+v", repo.inserted, main, suspected)
 	}
 }

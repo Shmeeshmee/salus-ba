@@ -305,6 +305,39 @@ func (q *Queries) Drafts(ctx context.Context, encounterID pgtype.UUID) ([]Drafts
 	return items, nil
 }
 
+const insertOpenDraft = `-- name: InsertOpenDraft :one
+INSERT INTO document_draft (encounter_id, template_id, language, title, type_code, fields, created_at, updated_at)
+VALUES ($1, $2, $3::language, $4, $5, $6, $7, $7)
+ON CONFLICT (encounter_id, template_id) WHERE status = 'preliminary' DO NOTHING
+RETURNING id
+`
+
+type InsertOpenDraftParams struct {
+	EncounterID pgtype.UUID
+	TemplateID  pgtype.UUID
+	Language    Language
+	Title       string
+	TypeCode    string
+	Fields      []byte
+	At          pgtype.Timestamptz
+}
+
+// A new open draft of the template for the encounter, unless it has one already (then no row).
+func (q *Queries) InsertOpenDraft(ctx context.Context, arg InsertOpenDraftParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, insertOpenDraft,
+		arg.EncounterID,
+		arg.TemplateID,
+		arg.Language,
+		arg.Title,
+		arg.TypeCode,
+		arg.Fields,
+		arg.At,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertTemplate = `-- name: InsertTemplate :one
 INSERT INTO document_template (organization_id, title, language, status, type_code, fields, created_at, updated_at)
 VALUES ($1, $2, $3::language, $4, $5, $6, $7, $7)
@@ -374,6 +407,77 @@ func (q *Queries) InsertTranslation(ctx context.Context, arg InsertTranslationPa
 	return err
 }
 
+const insertVisitReportTemplate = `-- name: InsertVisitReportTemplate :one
+INSERT INTO document_template (organization_id, title, language, status, type_code, fields, kind, created_at, updated_at)
+VALUES ($1, $2, $3::language, 'active', $4, $5, 'visit-report', $6, $6)
+ON CONFLICT (organization_id) WHERE kind = 'visit-report' AND status = 'active' DO NOTHING
+RETURNING id, organization_id, title, language, status, type_code, fields, version_id, updated_at
+`
+
+type InsertVisitReportTemplateParams struct {
+	OrganizationID pgtype.UUID
+	Title          string
+	Language       Language
+	TypeCode       string
+	Fields         []byte
+	At             pgtype.Timestamptz
+}
+
+type InsertVisitReportTemplateRow struct {
+	ID             pgtype.UUID
+	OrganizationID pgtype.UUID
+	Title          string
+	Language       Language
+	Status         string
+	TypeCode       string
+	Fields         []byte
+	VersionID      int32
+	UpdatedAt      pgtype.Timestamptz
+}
+
+// The clinic's visit report template, unless it has one already (then no row).
+func (q *Queries) InsertVisitReportTemplate(ctx context.Context, arg InsertVisitReportTemplateParams) (InsertVisitReportTemplateRow, error) {
+	row := q.db.QueryRow(ctx, insertVisitReportTemplate,
+		arg.OrganizationID,
+		arg.Title,
+		arg.Language,
+		arg.TypeCode,
+		arg.Fields,
+		arg.At,
+	)
+	var i InsertVisitReportTemplateRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Title,
+		&i.Language,
+		&i.Status,
+		&i.TypeCode,
+		&i.Fields,
+		&i.VersionID,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const openDraft = `-- name: OpenDraft :one
+SELECT id
+FROM document_draft
+WHERE encounter_id = $1 AND template_id = $2 AND status = 'preliminary'
+`
+
+type OpenDraftParams struct {
+	EncounterID pgtype.UUID
+	TemplateID  pgtype.UUID
+}
+
+func (q *Queries) OpenDraft(ctx context.Context, arg OpenDraftParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, openDraft, arg.EncounterID, arg.TemplateID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const saveDraft = `-- name: SaveDraft :one
 INSERT INTO document_draft (encounter_id, template_id, language, title, type_code, fields, created_at, updated_at)
 VALUES ($1, $2, $3::language, $4, $5, $6, $7, $7)
@@ -413,6 +517,33 @@ func (q *Queries) SaveDraft(ctx context.Context, arg SaveDraftParams) (SaveDraft
 	var i SaveDraftRow
 	err := row.Scan(&i.ID, &i.Inserted)
 	return i, err
+}
+
+const saveFields = `-- name: SaveFields :one
+UPDATE document_draft
+SET fields = $1, updated_at = $2, version_id = version_id + 1
+WHERE id = $3 AND version_id = $4 AND status = 'preliminary'
+RETURNING id
+`
+
+type SaveFieldsParams struct {
+	Fields    []byte
+	At        pgtype.Timestamptz
+	ID        pgtype.UUID
+	VersionID int32
+}
+
+// The open draft's fields as the practitioner typed them; only from the version read.
+func (q *Queries) SaveFields(ctx context.Context, arg SaveFieldsParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, saveFields,
+		arg.Fields,
+		arg.At,
+		arg.ID,
+		arg.VersionID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const sign = `-- name: Sign :one
@@ -887,6 +1018,42 @@ func (q *Queries) UpdateTemplate(ctx context.Context, arg UpdateTemplateParams) 
 		arg.ID,
 	)
 	var i UpdateTemplateRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Title,
+		&i.Language,
+		&i.Status,
+		&i.TypeCode,
+		&i.Fields,
+		&i.VersionID,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const visitReportTemplate = `-- name: VisitReportTemplate :one
+SELECT id, organization_id, title, language, status, type_code, fields, version_id, updated_at
+FROM document_template
+WHERE organization_id = $1 AND kind = 'visit-report' AND status = 'active'
+`
+
+type VisitReportTemplateRow struct {
+	ID             pgtype.UUID
+	OrganizationID pgtype.UUID
+	Title          string
+	Language       Language
+	Status         string
+	TypeCode       string
+	Fields         []byte
+	VersionID      int32
+	UpdatedAt      pgtype.Timestamptz
+}
+
+// The clinic's one active visit report template (document_template_one_visit_report).
+func (q *Queries) VisitReportTemplate(ctx context.Context, organizationID pgtype.UUID) (VisitReportTemplateRow, error) {
+	row := q.db.QueryRow(ctx, visitReportTemplate, organizationID)
+	var i VisitReportTemplateRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,

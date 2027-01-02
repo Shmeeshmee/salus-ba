@@ -146,7 +146,7 @@ export function fakeActions(options: ActionOptions = {}) {
       if (typeof options.failSign === 'object' && 'unconfirmed' in options.failSign) throw new DiagnosisUnconfirmed(options.failSign.unconfirmed)
       if (typeof options.failSign === 'object') throw new SignRefused(options.failSign.keys)
       if (options.failSign) throw new Error('synthetic failure')
-      return { ...d, status: 'final', version_id: (d.version_id ?? 0) + 1, fields: fields.map(({ key, value }) => ({ key, value, missing: value === '' })) }
+      return { ...d, status: 'final', version_id: (d.version_id ?? 0) + 1, fields: fields.map(({ key, value, diagnoses }) => ({ key, value, missing: value === '' && !diagnoses?.length, ...(diagnoses ? { diagnoses } : {}) })) }
     },
     async terms(id) {
       termsAsked.push(id)

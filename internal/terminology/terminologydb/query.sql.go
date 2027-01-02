@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addDiagnosisFavourite = `-- name: AddDiagnosisFavourite :exec
+INSERT INTO diagnosis_favourite (practitioner_role_id, organization_id, code)
+VALUES ($1, $2, $3)
+ON CONFLICT (practitioner_role_id, code) DO NOTHING
+`
+
+type AddDiagnosisFavouriteParams struct {
+	PractitionerRoleID pgtype.UUID
+	OrganizationID     pgtype.UUID
+	Code               string
+}
+
+func (q *Queries) AddDiagnosisFavourite(ctx context.Context, arg AddDiagnosisFavouriteParams) error {
+	_, err := q.db.Exec(ctx, addDiagnosisFavourite, arg.PractitionerRoleID, arg.OrganizationID, arg.Code)
+	return err
+}
+
 const countTermsByCategory = `-- name: CountTermsByCategory :many
 SELECT category, count(*)::integer AS terms FROM term GROUP BY category ORDER BY category
 `
@@ -96,6 +113,56 @@ type DeleteLabelsInParams struct {
 func (q *Queries) DeleteLabelsIn(ctx context.Context, arg DeleteLabelsInParams) error {
 	_, err := q.db.Exec(ctx, deleteLabelsIn, arg.TermID, arg.Language)
 	return err
+}
+
+const deleteReplacedMKB10Names = `-- name: DeleteReplacedMKB10Names :execrows
+DELETE FROM mkb10_label l
+USING (SELECT unnest($1::text[]) AS code, unnest($2::text[]) AS name_sr, unnest($3::text[]) AS name_la) AS n
+WHERE l.code = n.code AND l.preferred
+    AND ((l.language = 'sr-Latn' AND l.label <> n.name_sr) OR (l.language = 'la' AND l.label <> n.name_la))
+`
+
+type DeleteReplacedMKB10NamesParams struct {
+	Codes   []string
+	NamesSr []string
+	NamesLa []string
+}
+
+// Deletes the source's names (the preferred sr-Latn and la labels) of the codes that the new list names otherwise,
+// or, for la, not at all (an empty name_la).
+func (q *Queries) DeleteReplacedMKB10Names(ctx context.Context, arg DeleteReplacedMKB10NamesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteReplacedMKB10Names, arg.Codes, arg.NamesSr, arg.NamesLa)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const diagnosisFavourites = `-- name: DiagnosisFavourites :many
+SELECT code FROM diagnosis_favourite
+WHERE practitioner_role_id = $1
+ORDER BY created_at DESC, code
+`
+
+// A practitioner role's favourite codes, the newest first (row-level secured to the clinic).
+func (q *Queries) DiagnosisFavourites(ctx context.Context, practitionerRoleID pgtype.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, diagnosisFavourites, practitionerRoleID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const drugCodes = `-- name: DrugCodes :many
@@ -196,6 +263,19 @@ func (q *Queries) ExplanationsIn(ctx context.Context, language TermLanguage) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const foldText = `-- name: FoldText :one
+
+SELECT term_fold($1::text)::text AS folded
+`
+
+// The MKB-10 list as the diagnosis picker reads it (plan visit-record, salus_app).
+func (q *Queries) FoldText(ctx context.Context, text string) (string, error) {
+	row := q.db.QueryRow(ctx, foldText, text)
+	var folded string
+	err := row.Scan(&folded)
+	return folded, err
 }
 
 const glossaryTerms = `-- name: GlossaryTerms :many
@@ -556,6 +636,106 @@ func (q *Queries) LockTerm(ctx context.Context, id pgtype.UUID) (LockTermRow, er
 	return i, err
 }
 
+const mKB10Chapters = `-- name: MKB10Chapters :many
+SELECT number, name FROM mkb10_chapter ORDER BY number
+`
+
+func (q *Queries) MKB10Chapters(ctx context.Context) ([]Mkb10Chapter, error) {
+	rows, err := q.db.Query(ctx, mKB10Chapters)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Mkb10Chapter
+	for rows.Next() {
+		var i Mkb10Chapter
+		if err := rows.Scan(&i.Number, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const mKB10Entries = `-- name: MKB10Entries :many
+SELECT c.code, c.chapter, ch.name AS chapter_name, c.level, coalesce(c.parent_code, '')::text AS parent_code, c.source,
+       l.language::text AS language, l.label, term_fold(l.label)::text AS folded, l.preferred, l.status
+FROM mkb10_code c
+JOIN mkb10_chapter ch ON ch.number = c.chapter
+JOIN mkb10_label l ON l.code = c.code
+ORDER BY c.position, l.preferred DESC, l.language, l.label
+`
+
+type MKB10EntriesRow struct {
+	Code        string
+	Chapter     int16
+	ChapterName string
+	Level       int16
+	ParentCode  string
+	Source      string
+	Language    string
+	Label       string
+	Folded      string
+	Preferred   bool
+	Status      string
+}
+
+// Every label of every code, with its code, in the source's order: the preferred labels first, then by language and
+// label. Each label also folded, for the search's index.
+func (q *Queries) MKB10Entries(ctx context.Context) ([]MKB10EntriesRow, error) {
+	rows, err := q.db.Query(ctx, mKB10Entries)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MKB10EntriesRow
+	for rows.Next() {
+		var i MKB10EntriesRow
+		if err := rows.Scan(
+			&i.Code,
+			&i.Chapter,
+			&i.ChapterName,
+			&i.Level,
+			&i.ParentCode,
+			&i.Source,
+			&i.Language,
+			&i.Label,
+			&i.Folded,
+			&i.Preferred,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const parkMKB10Positions = `-- name: ParkMKB10Positions :exec
+UPDATE mkb10_code c SET position = c.position + 1000000
+WHERE c.position < 1000000 AND NOT EXISTS (
+    SELECT 1 FROM (SELECT unnest($1::text[]) AS code, unnest($2::integer[]) AS position) AS n
+    WHERE n.code = c.code AND n.position = c.position)
+`
+
+type ParkMKB10PositionsParams struct {
+	Codes     []string
+	Positions []int32
+}
+
+// Moves every code whose position the new list gives to another code, or does not give it, out of the list's range,
+// so that the upsert can take the positions in any order (position is unique).
+func (q *Queries) ParkMKB10Positions(ctx context.Context, arg ParkMKB10PositionsParams) error {
+	_, err := q.db.Exec(ctx, parkMKB10Positions, arg.Codes, arg.Positions)
+	return err
+}
+
 const putExplanation = `-- name: PutExplanation :exec
 INSERT INTO term_explanation (term_id, language, updated_at, reviewed_at, reviewed_by, version_id, review_status, note, text)
 VALUES ($1, $2::term_language, $3, $4, $5, $6,
@@ -592,6 +772,48 @@ func (q *Queries) PutExplanation(ctx context.Context, arg PutExplanationParams) 
 	return err
 }
 
+const putMKB10Synonym = `-- name: PutMKB10Synonym :many
+INSERT INTO mkb10_label (code, language, label, preferred, status)
+VALUES ($1, CAST($2::text AS term_language), $3, false, $4)
+ON CONFLICT (code, language, label) DO UPDATE SET status = excluded.status
+WHERE NOT mkb10_label.preferred AND mkb10_label.status <> excluded.status
+RETURNING (xmax = 0)::boolean AS inserted
+`
+
+type PutMKB10SynonymParams struct {
+	Code     string
+	Language string
+	Label    string
+	Status   string
+}
+
+// A synonym of a code: inserted, or its status updated; a source's name (preferred) is left as it is. Returns a row
+// when it wrote one, and whether it inserted it.
+func (q *Queries) PutMKB10Synonym(ctx context.Context, arg PutMKB10SynonymParams) ([]bool, error) {
+	rows, err := q.db.Query(ctx, putMKB10Synonym,
+		arg.Code,
+		arg.Language,
+		arg.Label,
+		arg.Status,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []bool
+	for rows.Next() {
+		var inserted bool
+		if err := rows.Scan(&inserted); err != nil {
+			return nil, err
+		}
+		items = append(items, inserted)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const putTranslation = `-- name: PutTranslation :exec
 INSERT INTO term_translation (term_id, language, updated_at, reviewed_at, reviewed_by, version_id, review_status, note)
 VALUES ($1, $2::term_language, $3, $4, $5, $6,
@@ -623,6 +845,20 @@ func (q *Queries) PutTranslation(ctx context.Context, arg PutTranslationParams) 
 		arg.ReviewStatus,
 		arg.Note,
 	)
+	return err
+}
+
+const removeDiagnosisFavourite = `-- name: RemoveDiagnosisFavourite :exec
+DELETE FROM diagnosis_favourite WHERE practitioner_role_id = $1 AND code = $2
+`
+
+type RemoveDiagnosisFavouriteParams struct {
+	PractitionerRoleID pgtype.UUID
+	Code               string
+}
+
+func (q *Queries) RemoveDiagnosisFavourite(ctx context.Context, arg RemoveDiagnosisFavouriteParams) error {
+	_, err := q.db.Exec(ctx, removeDiagnosisFavourite, arg.PractitionerRoleID, arg.Code)
 	return err
 }
 
@@ -1270,4 +1506,129 @@ func (q *Queries) UpdateTerm(ctx context.Context, arg UpdateTermParams) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const upsertMKB10Chapters = `-- name: UpsertMKB10Chapters :many
+INSERT INTO mkb10_chapter (number, name)
+SELECT n.number, n.name FROM (SELECT unnest($1::smallint[]) AS number, unnest($2::text[]) AS name) AS n
+ON CONFLICT (number) DO UPDATE SET name = excluded.name WHERE mkb10_chapter.name <> excluded.name
+RETURNING number
+`
+
+type UpsertMKB10ChaptersParams struct {
+	Numbers []int16
+	Names   []string
+}
+
+// The MKB-10 list's import (salusctl mkb10 import, on the owner's connection). The chapters' names as the source
+// gives them; the changed ones are returned.
+func (q *Queries) UpsertMKB10Chapters(ctx context.Context, arg UpsertMKB10ChaptersParams) ([]int16, error) {
+	rows, err := q.db.Query(ctx, upsertMKB10Chapters, arg.Numbers, arg.Names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int16
+	for rows.Next() {
+		var number int16
+		if err := rows.Scan(&number); err != nil {
+			return nil, err
+		}
+		items = append(items, number)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const upsertMKB10Codes = `-- name: UpsertMKB10Codes :many
+INSERT INTO mkb10_code (code, position, chapter, level, parent_code, source, licence)
+SELECT n.code, n.position, n.chapter, n.level, NULLIF(n.parent_code, ''), $1::text, $2::text
+FROM (SELECT unnest($3::text[]) AS code, unnest($4::integer[]) AS position, unnest($5::smallint[]) AS chapter, unnest($6::smallint[]) AS level, unnest($7::text[]) AS parent_code) AS n
+ON CONFLICT (code) DO UPDATE
+SET position = excluded.position, chapter = excluded.chapter, level = excluded.level, parent_code = excluded.parent_code,
+    source = excluded.source, licence = excluded.licence
+WHERE (mkb10_code.position, mkb10_code.chapter, mkb10_code.level, mkb10_code.parent_code, mkb10_code.source, mkb10_code.licence)
+    IS DISTINCT FROM (excluded.position, excluded.chapter, excluded.level, excluded.parent_code, excluded.source, excluded.licence)
+RETURNING (xmax = 0)::boolean AS inserted
+`
+
+type UpsertMKB10CodesParams struct {
+	Source      string
+	Licence     string
+	Codes       []string
+	Positions   []int32
+	Chapters    []int16
+	Levels      []int16
+	ParentCodes []string
+}
+
+// Inserts the codes and updates the changed ones, in one statement (a parent is checked at its end); returns per
+// changed code whether it was inserted.
+func (q *Queries) UpsertMKB10Codes(ctx context.Context, arg UpsertMKB10CodesParams) ([]bool, error) {
+	rows, err := q.db.Query(ctx, upsertMKB10Codes,
+		arg.Source,
+		arg.Licence,
+		arg.Codes,
+		arg.Positions,
+		arg.Chapters,
+		arg.Levels,
+		arg.ParentCodes,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []bool
+	for rows.Next() {
+		var inserted bool
+		if err := rows.Scan(&inserted); err != nil {
+			return nil, err
+		}
+		items = append(items, inserted)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const upsertMKB10Names = `-- name: UpsertMKB10Names :many
+INSERT INTO mkb10_label (code, language, label, preferred, status)
+SELECT n.code, v.language::term_language, v.label, true, 'reviewed'
+FROM (SELECT unnest($1::text[]) AS code, unnest($2::text[]) AS name_sr, unnest($3::text[]) AS name_la) AS n
+CROSS JOIN LATERAL (VALUES ('sr-Latn', n.name_sr), ('la', n.name_la)) AS v (language, label)
+WHERE v.label <> ''
+ON CONFLICT (code, language, label) DO UPDATE SET preferred = true, status = 'reviewed'
+WHERE NOT mkb10_label.preferred OR mkb10_label.status <> 'reviewed'
+RETURNING code
+`
+
+type UpsertMKB10NamesParams struct {
+	Codes   []string
+	NamesSr []string
+	NamesLa []string
+}
+
+// Writes the source's names as the preferred, reviewed sr-Latn and la labels (none for an empty name_la); a synonym
+// with the same text becomes the name. Returns a row per label written.
+func (q *Queries) UpsertMKB10Names(ctx context.Context, arg UpsertMKB10NamesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, upsertMKB10Names, arg.Codes, arg.NamesSr, arg.NamesLa)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

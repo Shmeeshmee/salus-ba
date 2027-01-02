@@ -24,7 +24,7 @@ import (
 type viewEntry struct {
 	role     string                   // the visit's practitioner role, for the specialty
 	response string                   // the response a response or a file is part of, audited by its domain
-	coded    []composition.DraftField // a document's filled coded fields, its diagnoses once their Conditions are read
+	coded    []composition.DraftField // a document's filled coded and diagnoses fields, its diagnoses once their Conditions are read
 	Item
 }
 
@@ -119,12 +119,32 @@ func of(c appointment.Caller, v encounter.Encounter, typ ItemType, ref string, a
 	}}
 }
 
-// coded is d's filled coded fields, in the template's order.
+// coded is d's filled coded fields and diagnoses fields, in the template's order.
 func coded(d composition.Draft) []composition.DraftField {
 	var out []composition.DraftField
 	for _, f := range d.Fields {
-		if f.Type == composition.FieldCoded && !f.Missing && f.Value != "" {
+		switch {
+		case f.Missing:
+		case f.Type == composition.FieldCoded && f.Value != "",
+			f.Type == composition.FieldDiagnoses && len(f.Diagnoses) > 0:
 			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// diagnoses is the field f as the history shows it: a coded field's value, or each diagnosis of a diagnoses field
+// with its text, detail and whether it is suspected. Confirmed only by a confirmed Condition of this field and this
+// code (a Condition of another code is not its confirmation); a suspected one never is.
+func diagnoses(f composition.DraftField, confirmed []condition.FieldCode) []Diagnosis {
+	if f.Type != composition.FieldDiagnoses {
+		return []Diagnosis{{Code: f.Value, Label: f.Label, Confirmed: slices.Contains(confirmed, condition.FieldCode{Key: f.Key, Code: f.Value})}}
+	}
+	out := make([]Diagnosis, len(f.Diagnoses))
+	for i, d := range f.Diagnoses {
+		out[i] = Diagnosis{
+			Code: d.Code, Label: f.Label, Text: d.Text, Detail: d.Detail, Provisional: d.Provisional,
+			Confirmed: !d.Provisional && slices.Contains(confirmed, condition.FieldCode{Key: f.Key, Code: d.Code}),
 		}
 	}
 	return out
@@ -189,9 +209,7 @@ func (s *Service) complete(ctx context.Context, c appointment.Caller, es []viewE
 		}
 		keys := confirmed[strings.TrimPrefix(e.Reference, "Composition/")]
 		for _, f := range e.coded {
-			// Confirmed only for this field and this code: a Condition of another code is not its confirmation.
-			confirmedHere := slices.Contains(keys, condition.FieldCode{Key: f.Key, Code: f.Value})
-			e.Diagnoses = append(e.Diagnoses, Diagnosis{Code: f.Value, Label: f.Label, Confirmed: confirmedHere})
+			e.Diagnoses = append(e.Diagnoses, diagnoses(f, keys)...)
 		}
 	}
 	return nil

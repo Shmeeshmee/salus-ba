@@ -160,7 +160,7 @@ func compositionOf(doc Document) (any, int32) {
 	out.Author, out.Date = []fhir.Reference{{Reference: "PractitionerRole/" + author}}, instant(date)
 	for _, f := range d.Fields {
 		s := section{Title: f.Label}
-		s.Text = &narrative{Status: "generated", Div: div(f)}
+		s.Text = &narrative{Status: "generated", Div: div(f, d.Language)}
 		if f.Missing { // cmp-1 wants text even then: a dash
 			s.Text.Status = "empty"
 			s.EmptyReason = &fhir.CodeableConcept{Coding: []fhir.Coding{{System: systemListEmptyReason, Code: "unavailable"}}}
@@ -170,14 +170,17 @@ func compositionOf(doc Document) (any, int32) {
 	return out, d.VersionID
 }
 
-// div is the field's value as XHTML: a list as items, other values a paragraph per line, a missing one a dash.
-func div(f DraftField) string {
+// div is the field's value as XHTML in the document's language lang: a list as items, the diagnoses as numbered
+// items (diagnosisLines), other values a paragraph per line, a missing one a dash.
+func div(f DraftField, lang string) string {
 	lines, tag, open, end := strings.Split(f.Value, "\n"), "p", "", ""
 	switch {
 	case f.Missing:
 		lines = []string{"—"}
 	case f.Type == FieldList:
 		tag, open, end = "li", "<ul>", "</ul>"
+	case f.Type == FieldDiagnoses:
+		lines, tag, open, end = diagnosisLines(f.Diagnoses, lang), "li", "<ol>", "</ol>"
 	}
 	var b strings.Builder
 	b.WriteString(`<div xmlns="` + xhtmlNamespace + `">` + open)

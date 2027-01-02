@@ -571,6 +571,9 @@ type Condition struct {
 	CodeSystem         string
 	Code               string
 	VerificationStatus string
+	Rank               int16
+	Text               pgtype.Text
+	Detail             pgtype.Text
 }
 
 type Consent struct {
@@ -667,6 +670,13 @@ type Device struct {
 	VersionID      int32
 }
 
+type DiagnosisFavourite struct {
+	CreatedAt          pgtype.Timestamptz
+	PractitionerRoleID pgtype.UUID
+	OrganizationID     pgtype.UUID
+	Code               string
+}
+
 type DiagnosisGroup struct {
 	Position   int32
 	Code       string
@@ -754,6 +764,7 @@ type DocumentTemplate struct {
 	Language       Language
 	Status         string
 	TypeCode       string
+	Kind           string
 }
 
 type DocumentTemplateTranslation struct {
@@ -775,6 +786,7 @@ type Encounter struct {
 	PractitionerRoleID pgtype.UUID
 	VersionID          int32
 	Status             string
+	Class              string
 }
 
 type HistoryConsent struct {
@@ -908,6 +920,29 @@ type MedicationStatementProvenance struct {
 	TargetVersion         int32
 	Activity              string
 	AgentType             string
+}
+
+type Mkb10Chapter struct {
+	Number int16
+	Name   string
+}
+
+type Mkb10Code struct {
+	Code       string
+	Position   int32
+	Chapter    int16
+	Level      int16
+	ParentCode pgtype.Text
+	Source     string
+	Licence    string
+}
+
+type Mkb10Label struct {
+	Code      string
+	Language  TermLanguage
+	Preferred bool
+	Status    string
+	Label     string
 }
 
 type NotificationDelivery struct {

@@ -184,7 +184,8 @@ export function unitKey(unit: string): string {
 
 type Fhir = Pick<FhirClient, 'get'>
 
-export type PatientEntries = { entries?: Entries; failed: boolean; reload: () => void }
+// patientId is the appointment's patient, once read.
+export type PatientEntries = { entries?: Entries; patientId?: string; failed: boolean; reload: () => void }
 
 // refreshEvery is how often the call page reads the lists again, so an entry another clinician or the patient adds
 // during the visit is shown.
@@ -193,7 +194,7 @@ export const refreshEvery = 60_000
 // usePatientEntries reads the appointment's patient, then their allergies and medications, again every refresh
 // milliseconds and on reload. The last list read stays shown while it is read again.
 export function usePatientEntries(fhir: Fhir | undefined, appointmentId: string, refresh = refreshEvery): PatientEntries {
-  const [state, setState] = useState<{ entries?: Entries; failed: boolean }>({ failed: false })
+  const [state, setState] = useState<{ entries?: Entries; patientId?: string; failed: boolean }>({ failed: false })
   const [reads, setReads] = useState(0)
 
   useEffect(() => {
@@ -204,14 +205,14 @@ export function usePatientEntries(fhir: Fhir | undefined, appointmentId: string,
   useEffect(() => {
     if (!fhir) return
     let open = true
-    async function load(f: Fhir): Promise<Entries> {
+    async function load(f: Fhir): Promise<{ entries: Entries; patientId?: string }> {
       const appt = await f.get<Appointment>(`Appointment/${encodeURIComponent(appointmentId)}`)
       const patient = participant(appt, 'Patient')
-      if (!patient) return { allergies: [], medications: [] }
-      return readEntries(f, patient.id)
+      if (!patient) return { entries: { allergies: [], medications: [] } }
+      return { entries: await readEntries(f, patient.id), patientId: patient.id }
     }
     load(fhir).then(
-      (entries) => open && setState({ entries, failed: false }),
+      (read) => open && setState({ ...read, failed: false }),
       () => open && setState((s) => ({ ...s, failed: true })),
     )
     return () => {

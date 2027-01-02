@@ -3197,3 +3197,68 @@ answers and the chat (`binary.diagnostic_report_id`; no new table).
 - **Retention.** Kept with the result, as the clinical record (pending the lawyer, as the result's own rule); a replaced
   file is deleted at once, a rejected one 24 h after its scan, an object left without a row 24 h after it was written
   (binary's purger).
+
+## Visit report and MKB-10 diagnoses (`docs/visit-record`, ADR 0017)
+
+Written 2027-01-02 against the code of that day. The new routes of the diagnosis picker are built but not yet mounted.
+
+### The visit report
+
+**Processing added.** A `Composition` of kind visit report with fixed fields (history, examination, test results,
+diagnoses, therapy, follow-up, note), for in-person and video visits, saved as a draft while typing and then signed
+into a PDF. An in-person visit gets an `Encounter` of class `AMB`. Each diagnosis becomes a `Condition`: a code or a
+free text, a detail (up to 1000 characters), confirmed or provisional, and its rank. All of it is health data.
+
+**Purpose and lawful basis.** The clinical record of the visit (Art. 9(2)(h)). Writing needs the patient's active care
+consent only; no transcript is read for a typed report.
+
+**Necessity and minimisation.** The fields were confirmed by a doctor on 2027-01-01. Only history, examination and one
+diagnosis are required.
+
+**Access.** The visit's practitioner, with the consent, opens, writes and signs. A draft reaches nobody else through
+the report's service. The patient reads the signed report whatever the consent (Art. 15), and another clinic only a
+signed one the patient has shared. Reception sees none of it. A signed report never changes.
+
+**Audit.** Starting the visit, opening, saving, signing and reading the report, and each `Condition` created, write an
+`AuditEvent` in the same transaction, refusals too.
+
+**Statistics.** Only confirmed diagnoses with a code are counted; free text and detail are not.
+
+**Retention.** Kept with the clinical record, under the rules of `document_draft`, `condition` and `encounter` (a legal
+decision is needed before production).
+
+### Favourite and recent diagnoses
+
+**Processing added.** `diagnosis_favourite`: the codes a practitioner marked, by practitioner role and clinic. The
+picker also shows the role's recently used codes, read from `condition` (codes only, no patient, document or date), and
+the chosen patient's earlier diagnoses at the clinic.
+
+**Purpose and lawful basis.** Favourites are the practitioner's working preference (Art. 6(1)(b), (f)); they name no
+patient. Earlier diagnoses are the patient's health data, read for their care (Art. 9(2)(h)).
+
+**Access.** A practitioner's own favourites only: the service takes the role from who is signed in, and refuses the
+admin, reception and patients. Row-level security keeps the table to its clinic. Earlier diagnoses go through the
+history rules.
+
+**Audit.** Favourites and recent codes are not audited (no patient data). Each earlier diagnosis read is. Searching and
+browsing the list are not audited, and the search text is not logged or stored.
+
+**Retention.** Kept while the role exists, deleted with it; restricted while the role is inactive.
+
+### Risks and measures
+
+| Risk | Measure |
+| --- | --- |
+| Another doctor or clinic reads a report or a diagnosis | Access decided in the service, row-level security by clinic |
+| A suspected diagnosis read as confirmed | Marked in the report, the PDF and `Condition.verificationStatus`; not counted in statistics |
+| A wrong code recorded | The doctor picks each diagnosis and signs; the code is checked by form only, not against the list |
+| A draft diagnosis suggestion or synonym leads to a wrong choice | Synonyms are `draft` until a doctor reviews them; the result shows the code and its official names |
+| Use of the titles is refused | See below |
+
+### Open before production
+
+- **The MKB-10 titles.** Source: Batut's MKB-10 2010 on data.gov.rs (terms https://data.gov.rs/sr/terms/), downloaded
+  2027-01-01. Batut's written confirmation for use in Bosnia and Herzegovina is still to be obtained, and whether WHO
+  also has to agree (ADR 0017). Not a personal-data matter, recorded here because the titles are stored in reports.
+- The retention periods of the clinical record (lawyer).
+- A practitioner's favourites are in no subject-access export yet.

@@ -18,6 +18,8 @@ import { serviceOf } from './appointmentService'
 import { groupPhone } from './phone'
 import { visitModeOf } from './visitMode'
 import { VisitActions } from './VisitActions'
+import { VisitReport } from './VisitReport'
+import { DiagnosisPicker } from './DiagnosisPicker'
 
 type T = ReturnType<typeof useT>
 
@@ -34,7 +36,8 @@ type Detail = { zone: string; appt: Appointment; profile?: Patient; consultation
 // correct a no-show into fulfilled and back within 30 days, and see the repeat no-show flag (SAL-36). Its own
 // practitioner also opens the patient's history and the pre-visit summary (SAL-40), read and audited only once asked
 // for. The visit's practitioner and the admin see its lab results and attach one; only its practitioner releases one
-// to the patient (clinic-cms LB2).
+// to the patient (clinic-cms LB2). Its own practitioner starts an in-person visit once the patient has arrived, writes
+// its report, signs it and finishes the visit (visit-record).
 // Everything above the questionnaires is read in one load, so the page appears in one piece: a section that came
 // in on its own would push down what is already shown, under a click on its way.
 export function AppointmentDetail({ api, fhir, account, id, now = () => new Date() }: Props) {
@@ -109,6 +112,9 @@ type BodyProps = Detail & {
 
 function Body({ zone, appt, profile, consultation, api, fhir, practitioner, own, admin, now, onChanged }: BodyProps) {
   const t = useT()
+  // finished keeps the signed report on screen once the visit is finished and the appointment fulfilled.
+  const [finished, setFinished] = useState(false)
+  const visiting = own && visitModeOf(appt) === 'in-person' && (appt.status === 'arrived' || finished)
   const f = useFormat()
   const at = useNow(now)
   const join = joinWindow(appt, at)
@@ -139,6 +145,19 @@ function Body({ zone, appt, profile, consultation, api, fhir, practitioner, own,
       {practitioner && join === 'before' && <p className="hint join">{t('calendar.joinFrom')}</p>}
       {consultation && <Consultation status={consultation} zone={zone} />}
       <AppointmentQuestionnaires api={api} fhir={fhir} appt={appt} zone={zone} own={own} admin={admin} now={at} />
+      {visiting && patientId && (
+        <VisitReport
+          api={api}
+          fhir={fhir}
+          appointmentId={appt.id}
+          patientId={patientId}
+          Picker={DiagnosisPicker}
+          onFinished={() => {
+            setFinished(true)
+            onChanged('fulfilled')
+          }}
+        />
+      )}
       {(own || admin) && <VisitLabResults api={api} appointmentId={appt.id} zone={zone} practitioner={own} canAdd={open} />}
       <VisitActions
         api={api}

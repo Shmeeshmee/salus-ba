@@ -177,6 +177,7 @@ enum DocumentTemplateFieldTypeEnum {
   list._(r'list'),
   date._(r'date'),
   coded._(r'coded'),
+  diagnoses._(r'diagnoses'),
   ;
 
   /// Instantiate a new enum with the provided value.
@@ -248,6 +249,8 @@ class DocumentTemplateFieldTypeEnumTypeTransformer {
           return DocumentTemplateFieldTypeEnum.date;
         case r'coded':
           return DocumentTemplateFieldTypeEnum.coded;
+        case r'diagnoses':
+          return DocumentTemplateFieldTypeEnum.diagnoses;
         default:
           if (!allowNull) {
             throw ArgumentError('Unknown enum value to decode: $data');

@@ -25,8 +25,9 @@ export type Template = {
   fields: { key: string; label: string; required: boolean; type?: string }[]
 }
 
-// SignValue is a field's value as the practitioner leaves it: a coded field's carries their confirmation.
-export type SignValue = { key: string; value: string; confirmed?: boolean }
+// SignValue is a field's value as the practitioner leaves it: a coded field's carries their confirmation, a diagnoses
+// field's its diagnoses (with an empty value).
+export type SignValue = { key: string; value: string; confirmed?: boolean; diagnoses?: components['schemas']['VisitDiagnosis'][] }
 
 // End is why a live source stopped for good: the patient withdrew their consent (consent_required), or the
 // practitioner may no longer follow the consultation (forbidden, not_found).

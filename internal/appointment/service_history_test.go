@@ -38,6 +38,21 @@ func TestHistory_KeepsEveryStatusSetAndWho(t *testing.T) {
 	}
 }
 
+// An in-person visit's outcome closes an appointment the desk marked arrived: its history shows where it came from.
+func TestHistory_KeepsTheStatusAnOutcomeClosed(t *testing.T) {
+	f := cancelFixture(now.Add(-time.Hour))
+	f.repo.appts[0].Status = appointment.StatusArrived
+	err := inClinic(t, f, clinicA, func(ctx context.Context) error {
+		return f.svc.RecordConsultationOutcome(ctx, "visit_finish", apptA, true)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.repo.changes) != 1 || f.repo.changes[0].FromStatus != appointment.StatusArrived || f.repo.changes[0].ToStatus != appointment.StatusFulfilled {
+		t.Errorf("history %+v, want one change from arrived to fulfilled", f.repo.changes)
+	}
+}
+
 // A refused status writes no history.
 func TestHistory_NothingForARefusedStatus(t *testing.T) {
 	f := cancelFixture(now.Add(time.Hour)) // not started

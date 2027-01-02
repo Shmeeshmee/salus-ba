@@ -98,7 +98,14 @@ var (
 	}
 )
 
-// The read sends the Encounter (class VR, the patient, the practitioner role as primary performer, the
+// ambulatory is an in-person visit's encounter in progress: its FHIR class is AMB.
+var ambulatory = func() encounter.Encounter {
+	e := inProgress
+	e.Class = encounter.ClassAmbulatory
+	return e
+}()
+
+// The read sends the Encounter (class VR, or AMB for an in-person visit, the patient, the practitioner role as primary performer, the
 // appointment, the period, the clinic) with its version as the ETag, not to be stored.
 func TestHandlerRead_SendsTheEncounter(t *testing.T) {
 	for _, tt := range []struct {
@@ -107,6 +114,7 @@ func TestHandlerRead_SendsTheEncounter(t *testing.T) {
 	}{
 		{golden: "encounter_in_progress.json", etag: `W/"1"`, e: inProgress},
 		{golden: "encounter_finished.json", etag: `W/"2"`, e: finished},
+		{golden: "encounter_ambulatory.json", etag: `W/"1"`, e: ambulatory},
 	} {
 		var log bytes.Buffer
 		svc := &stubReader{out: []encounter.Encounter{tt.e}}

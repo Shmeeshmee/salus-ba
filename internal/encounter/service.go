@@ -85,7 +85,7 @@ func (s *Service) Start(ctx context.Context, agent, appointmentID string, at tim
 		var created bool
 		out, created, err = s.Repo.Start(ctx, Encounter{
 			AppointmentID: a.ID, OrganizationID: a.OrganizationID, PatientID: a.PatientID, PractitionerRoleID: a.PractitionerRoleID,
-			Status: StatusInProgress, PeriodStart: at,
+			Status: StatusInProgress, Class: ClassVirtual, PeriodStart: at,
 		})
 		if err != nil || !created {
 			return err

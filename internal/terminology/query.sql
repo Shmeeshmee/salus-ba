@@ -319,3 +319,93 @@ SELECT id, atc FROM term WHERE id = ANY(@ids::uuid[]) AND category = 'drug';
 -- name: DrugLabelled :one
 SELECT atc FROM term
 WHERE id = @id AND category = 'drug' AND EXISTS (SELECT 1 FROM term_label l WHERE l.term_id = term.id AND l.label = @label);
+
+-- The MKB-10 list's import (salusctl mkb10 import, on the owner's connection). The chapters' names as the source
+-- gives them; the changed ones are returned.
+-- name: UpsertMKB10Chapters :many
+INSERT INTO mkb10_chapter (number, name)
+SELECT n.number, n.name FROM (SELECT unnest(@numbers::smallint[]) AS number, unnest(@names::text[]) AS name) AS n
+ON CONFLICT (number) DO UPDATE SET name = excluded.name WHERE mkb10_chapter.name <> excluded.name
+RETURNING number;
+
+-- Moves every code whose position the new list gives to another code, or does not give it, out of the list's range,
+-- so that the upsert can take the positions in any order (position is unique).
+-- name: ParkMKB10Positions :exec
+UPDATE mkb10_code c SET position = c.position + 1000000
+WHERE c.position < 1000000 AND NOT EXISTS (
+    SELECT 1 FROM (SELECT unnest(@codes::text[]) AS code, unnest(@positions::integer[]) AS position) AS n
+    WHERE n.code = c.code AND n.position = c.position);
+
+-- Inserts the codes and updates the changed ones, in one statement (a parent is checked at its end); returns per
+-- changed code whether it was inserted.
+-- name: UpsertMKB10Codes :many
+INSERT INTO mkb10_code (code, position, chapter, level, parent_code, source, licence)
+SELECT n.code, n.position, n.chapter, n.level, NULLIF(n.parent_code, ''), @source::text, @licence::text
+FROM (SELECT unnest(@codes::text[]) AS code, unnest(@positions::integer[]) AS position, unnest(@chapters::smallint[]) AS chapter, unnest(@levels::smallint[]) AS level, unnest(@parent_codes::text[]) AS parent_code) AS n
+ON CONFLICT (code) DO UPDATE
+SET position = excluded.position, chapter = excluded.chapter, level = excluded.level, parent_code = excluded.parent_code,
+    source = excluded.source, licence = excluded.licence
+WHERE (mkb10_code.position, mkb10_code.chapter, mkb10_code.level, mkb10_code.parent_code, mkb10_code.source, mkb10_code.licence)
+    IS DISTINCT FROM (excluded.position, excluded.chapter, excluded.level, excluded.parent_code, excluded.source, excluded.licence)
+RETURNING (xmax = 0)::boolean AS inserted;
+
+-- Deletes the source's names (the preferred sr-Latn and la labels) of the codes that the new list names otherwise,
+-- or, for la, not at all (an empty name_la).
+-- name: DeleteReplacedMKB10Names :execrows
+DELETE FROM mkb10_label l
+USING (SELECT unnest(@codes::text[]) AS code, unnest(@names_sr::text[]) AS name_sr, unnest(@names_la::text[]) AS name_la) AS n
+WHERE l.code = n.code AND l.preferred
+    AND ((l.language = 'sr-Latn' AND l.label <> n.name_sr) OR (l.language = 'la' AND l.label <> n.name_la));
+
+-- Writes the source's names as the preferred, reviewed sr-Latn and la labels (none for an empty name_la); a synonym
+-- with the same text becomes the name. Returns a row per label written.
+-- name: UpsertMKB10Names :many
+INSERT INTO mkb10_label (code, language, label, preferred, status)
+SELECT n.code, v.language::term_language, v.label, true, 'reviewed'
+FROM (SELECT unnest(@codes::text[]) AS code, unnest(@names_sr::text[]) AS name_sr, unnest(@names_la::text[]) AS name_la) AS n
+CROSS JOIN LATERAL (VALUES ('sr-Latn', n.name_sr), ('la', n.name_la)) AS v (language, label)
+WHERE v.label <> ''
+ON CONFLICT (code, language, label) DO UPDATE SET preferred = true, status = 'reviewed'
+WHERE NOT mkb10_label.preferred OR mkb10_label.status <> 'reviewed'
+RETURNING code;
+
+-- A synonym of a code: inserted, or its status updated; a source's name (preferred) is left as it is. Returns a row
+-- when it wrote one, and whether it inserted it.
+-- name: PutMKB10Synonym :many
+INSERT INTO mkb10_label (code, language, label, preferred, status)
+VALUES (@code, CAST(@language::text AS term_language), @label, false, @status)
+ON CONFLICT (code, language, label) DO UPDATE SET status = excluded.status
+WHERE NOT mkb10_label.preferred AND mkb10_label.status <> excluded.status
+RETURNING (xmax = 0)::boolean AS inserted;
+
+-- The MKB-10 list as the diagnosis picker reads it (plan visit-record, salus_app).
+
+-- name: FoldText :one
+SELECT term_fold(@text::text)::text AS folded;
+
+-- name: MKB10Chapters :many
+SELECT number, name FROM mkb10_chapter ORDER BY number;
+
+-- Every label of every code, with its code, in the source's order: the preferred labels first, then by language and
+-- label. Each label also folded, for the search's index.
+-- name: MKB10Entries :many
+SELECT c.code, c.chapter, ch.name AS chapter_name, c.level, coalesce(c.parent_code, '')::text AS parent_code, c.source,
+       l.language::text AS language, l.label, term_fold(l.label)::text AS folded, l.preferred, l.status
+FROM mkb10_code c
+JOIN mkb10_chapter ch ON ch.number = c.chapter
+JOIN mkb10_label l ON l.code = c.code
+ORDER BY c.position, l.preferred DESC, l.language, l.label;
+
+-- A practitioner role's favourite codes, the newest first (row-level secured to the clinic).
+-- name: DiagnosisFavourites :many
+SELECT code FROM diagnosis_favourite
+WHERE practitioner_role_id = @practitioner_role_id
+ORDER BY created_at DESC, code;
+
+-- name: AddDiagnosisFavourite :exec
+INSERT INTO diagnosis_favourite (practitioner_role_id, organization_id, code)
+VALUES (@practitioner_role_id, @organization_id, @code)
+ON CONFLICT (practitioner_role_id, code) DO NOTHING;
+
+-- name: RemoveDiagnosisFavourite :exec
+DELETE FROM diagnosis_favourite WHERE practitioner_role_id = @practitioner_role_id AND code = @code;

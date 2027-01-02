@@ -116,6 +116,7 @@ func newBookableClinicIn(t *testing.T, zone string) *bookableClinic {
 		t.Fatal(err)
 	}
 	waitReady(t)
+	mkb10List(t) // the diagnosis picker's list (plan visit-record)
 	adminAddr, practitionerAddr := email(t, "admin"), email(t, "practitioner")
 	c := &bookableClinic{name: "E2E synthetic clinic " + suffix(t), adminAddr: adminAddr, practitionerAddr: practitionerAddr, practitionerName: "Bo Syntheticson", zone: loc}
 	c.id = field(t, salusctl(t, "create-clinic", "-name", c.name, "-admin-email", adminAddr), "organization")

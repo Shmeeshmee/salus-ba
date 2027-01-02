@@ -9,6 +9,10 @@ overrides:
     overrides:
       - db_type: review_status
         go_type: string
+      # condition.code is nullable since 00088 (a visit report's diagnosis without a code has a text instead). Read as
+      # a string until condition writes and reads such a diagnosis (plan visit-record, package 1.4).
+      - column: condition.code
+        go_type: string
 sql:
   - engine: postgresql
     schema: migrations
