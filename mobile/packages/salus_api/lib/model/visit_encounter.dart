@@ -44,7 +44,7 @@ class VisitEncounter {
   ///
   DateTime? periodEnd;
 
-  /// Why the in-person visit was closed without its signed report; absent otherwise. Part of the clinical record: sent to the visit's practitioner only, never to the desk, the patient or another clinic.
+  /// Why the in-person visit was closed without its signed report; absent otherwise. Part of the clinical record: sent to the visit's practitioner only (the clinic's administrator reads it in VisitOutcome), never to the desk, the patient or another clinic.
   VisitEncounterClosedReasonEnum? closedReason;
 
   /// The note of the reason other; absent otherwise.
@@ -396,7 +396,7 @@ class VisitEncounterStatusEnumTypeTransformer {
   static VisitEncounterStatusEnumTypeTransformer? _instance;
 }
 
-/// Why the in-person visit was closed without its signed report; absent otherwise. Part of the clinical record: sent to the visit's practitioner only, never to the desk, the patient or another clinic.
+/// Why the in-person visit was closed without its signed report; absent otherwise. Part of the clinical record: sent to the visit's practitioner only (the clinic's administrator reads it in VisitOutcome), never to the desk, the patient or another clinic.
 enum VisitEncounterClosedReasonEnum {
   patientLeft._(r'patient_left'),
   other._(r'other'),

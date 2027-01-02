@@ -13,18 +13,19 @@ import (
 	"github.com/Shmeeshmee/salus/pkg/httpx"
 )
 
-// InPersonVisits starts, finishes and closes an in-person visit for a caller (Service).
+// InPersonVisits starts, finishes, closes and reads an in-person visit for a caller (Service).
 type InPersonVisits interface {
 	StartVisit(ctx context.Context, c appointment.Caller, appointmentID string) (Encounter, error)
 	FinishVisit(ctx context.Context, c appointment.Caller, appointmentID string) (Encounter, error)
 	CloseVisit(ctx context.Context, c appointment.Caller, appointmentID string, reason ClosedReason, note string) (Encounter, error)
+	ReadVisit(ctx context.Context, c appointment.Caller, appointmentID string) (VisitOutcome, error)
 }
 
 // maxCloseBody is the largest close request read: a reason and a note of 200 characters fit many times over.
 const maxCloseBody = 4 << 10
 
-// VisitHandler serves the start and finish of an in-person visit in the JSON API (the VisitEncounter schema of
-// api/openapi.yaml): errors as {"error": code}.
+// VisitHandler serves the start, finish, close and read of an in-person visit in the JSON API (the VisitEncounter
+// and VisitOutcome schemas of api/openapi.yaml): errors as {"error": code}.
 type VisitHandler struct {
 	svc InPersonVisits
 	// caller is who is signed in for the request, and false for nobody (internal/api).
@@ -39,6 +40,7 @@ func NewVisitHandler(svc InPersonVisits, caller func(ctx context.Context) (appoi
 
 // Routes declares the visit routes on mux.
 func (h *VisitHandler) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /clinic/appointments/{id}/visit", h.read)
 	mux.HandleFunc("POST /clinic/appointments/{id}/visit", h.start)
 	mux.HandleFunc("POST /clinic/appointments/{id}/visit/finish", h.finish)
 	mux.HandleFunc("POST /clinic/appointments/{id}/visit/close", h.close)
@@ -56,6 +58,15 @@ type visitJSON struct {
 	ClosedReason  ClosedReason `json:"closedReason,omitempty"`
 	ClosedNote    string       `json:"closedNote,omitempty"`
 	VersionID     int32        `json:"versionId"`
+}
+
+// outcomeJSON is the VisitOutcome schema: the visit's state and reason, nothing of its report (plan visit-close,
+// decision 4).
+type outcomeJSON struct {
+	Status       Status       `json:"status"`
+	ClosedReason ClosedReason `json:"closedReason,omitempty"`
+	ClosedNote   string       `json:"closedNote,omitempty"`
+	ReportSigned bool         `json:"reportSigned"`
 }
 
 // closeRequest is the CloseVisitRequest schema.
@@ -84,15 +95,39 @@ func (h *VisitHandler) close(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// serve answers the signed-in caller with the encounter fn gives for the appointment of the path.
-func (h *VisitHandler) serve(w http.ResponseWriter, r *http.Request, fn func(context.Context, appointment.Caller, string) (Encounter, error)) {
+// read answers the signed-in caller with the outcome of the visit of the path.
+func (h *VisitHandler) read(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.signedIn(w, r)
+	if !ok {
+		return
+	}
+	o, err := h.svc.ReadVisit(r.Context(), c, r.PathValue("id"))
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.JSON(w, http.StatusOK, outcomeJSON(o))
+}
+
+// signedIn gives the signed-in caller, or answers the request and gives false.
+func (h *VisitHandler) signedIn(w http.ResponseWriter, r *http.Request) (appointment.Caller, bool) {
 	c, ok, err := h.caller(r.Context())
 	switch {
 	case err != nil:
 		httpx.InternalError(w, r, h.log, err)
-		return
+		return appointment.Caller{}, false
 	case !ok:
 		writeCode(w, http.StatusUnauthorized, "unauthenticated")
+		return appointment.Caller{}, false
+	}
+	return c, true
+}
+
+// serve answers the signed-in caller with the encounter fn gives for the appointment of the path.
+func (h *VisitHandler) serve(w http.ResponseWriter, r *http.Request, fn func(context.Context, appointment.Caller, string) (Encounter, error)) {
+	c, ok := h.signedIn(w, r)
+	if !ok {
 		return
 	}
 	e, err := fn(r.Context(), c, r.PathValue("id"))

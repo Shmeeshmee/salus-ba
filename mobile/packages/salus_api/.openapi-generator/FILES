@@ -332,6 +332,7 @@ lib/model/verify_signup_request.dart
 lib/model/visit_diagnosis.dart
 lib/model/visit_encounter.dart
 lib/model/visit_mode.dart
+lib/model/visit_outcome.dart
 lib/model/waitlist_entry.dart
 lib/model/waitlist_entry_list.dart
 lib/model/waitlist_offer.dart

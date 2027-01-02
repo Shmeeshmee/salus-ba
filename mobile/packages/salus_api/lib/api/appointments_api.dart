@@ -1050,6 +1050,74 @@ class AppointmentsApi {
     return null;
   }
 
+  /// Read an in-person visit's outcome
+  ///
+  /// The state of the in-person visit, the reason it was closed without its signed visit report, and whether the report is signed; nothing of the report. For the appointment's practitioner and the clinic's administrator; reception, the patient and anyone else never receive the reason. Plan visit-close, package 1.3. Audited as a read of the encounter, also when refused.
+  ///
+  /// Note: This method returns the HTTP [Response].
+  ///
+  /// Parameters:
+  ///
+  /// * [String] id (required):
+  Future<Response> readVisitWithHttpInfo(
+    String id, {
+    Future<void>? abortTrigger,
+  }) async {
+    // ignore: prefer_const_declarations
+    final path = r'/clinic/appointments/{id}/visit'.replaceAll('{id}', id);
+
+    // ignore: prefer_final_locals
+    Object? postBody;
+
+    final queryParams = <QueryParam>[];
+    final headerParams = <String, String>{};
+    final formParams = <String, String>{};
+
+    const contentTypes = <String>[];
+
+    return apiClient.invokeAPI(
+      path,
+      'GET',
+      queryParams,
+      postBody,
+      headerParams,
+      formParams,
+      contentTypes.isEmpty ? null : contentTypes.first,
+      abortTrigger: abortTrigger,
+    );
+  }
+
+  /// Read an in-person visit's outcome
+  ///
+  /// The state of the in-person visit, the reason it was closed without its signed visit report, and whether the report is signed; nothing of the report. For the appointment's practitioner and the clinic's administrator; reception, the patient and anyone else never receive the reason. Plan visit-close, package 1.3. Audited as a read of the encounter, also when refused.
+  ///
+  /// Parameters:
+  ///
+  /// * [String] id (required):
+  Future<VisitOutcome?> readVisit(
+    String id, {
+    Future<void>? abortTrigger,
+  }) async {
+    final response = await readVisitWithHttpInfo(
+      id,
+      abortTrigger: abortTrigger,
+    );
+    if (response.statusCode >= HttpStatus.badRequest) {
+      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
+    }
+    // When a remote server returns no body with a status of 204, we shall not decode it.
+    // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
+    // FormatException when trying to decode an empty string.
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'VisitOutcome',
+      ) as VisitOutcome;
+    }
+    return null;
+  }
+
   /// The patient moves their appointment to another free slot of the same practitioner role
   ///
   /// The same appointment at a new time (ADR 0015): within the clinic's notice and limit, never once the consultation's join window has opened. The new slot is held and the old one freed (and offered to the waitlist) in one transaction; the reminders are scheduled again; choosing the time confirms it; the patient gets an e-mail with the new time. Not cached. Audited, also when refused.

@@ -66,6 +66,7 @@ var roleRoutes = map[string][3]receptionClass{
 	"GET /binaries/{id}/content":                                        {allowed, allowed, refused},
 	"GET /clinic/appointment-settings":                                  {refused, refused, allowed},
 	"GET /clinic/appointments/{id}/diagnostic-reports":                  {refused, allowed, allowed},
+	"GET /clinic/appointments/{id}/visit":                               {refused, allowed, allowed}, // plan visit-close, decision 4
 	"GET /clinic/billing-details":                                       {refused, refused, allowed},
 	"GET /clinic/care-plans/{id}":                                       {refused, allowed, allowed},
 	"GET /clinic/chat-settings":                                         {refused, refused, allowed},
