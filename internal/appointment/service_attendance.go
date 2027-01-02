@@ -121,8 +121,8 @@ func (s *Service) PatientHasAccount(ctx context.Context, id string) (bool, error
 }
 
 // RecordConsultationOutcome records the end of the appointment's consultation (docs/consultation/SPEC.md §2
-// "Outcome"), a system method of the agent in the caller's transaction and scope: a booked appointment
-// becomes fulfilled when the patient joined, else noshow, audited as an update by the agent, kept in its history, and
+// "Outcome"), a system method of the agent in the caller's transaction and scope: a booked appointment (or one
+// the desk marked arrived) becomes fulfilled when the patient joined, else noshow, audited as an update by the agent, kept in its history, and
 // the refresh of the clinic's statistics enqueued. Any other status
 // is left as it is (a practitioner who marked it by hand wins, a cancellation stays), and nothing is audited.
 func (s *Service) RecordConsultationOutcome(ctx context.Context, agent, id string, patientJoined bool) error {
@@ -132,6 +132,13 @@ func (s *Service) RecordConsultationOutcome(ctx context.Context, agent, id strin
 	}
 	return s.Tx.WithTx(ctx, func(ctx context.Context) error {
 		now := s.Clock.Now()
+		before, err := s.Repo.ByID(ctx, id) // booked, or arrived for an in-person visit: the history keeps which
+		switch {
+		case errors.Is(err, ErrNotFound):
+			return nil
+		case err != nil:
+			return fmt.Errorf("appointment: record consultation outcome: %w", err)
+		}
 		a, err := s.Repo.SetStatus(ctx, id, status, now)
 		switch {
 		case errors.Is(err, ErrClosed):
@@ -140,7 +147,7 @@ func (s *Service) RecordConsultationOutcome(ctx context.Context, agent, id strin
 			return fmt.Errorf("appointment: record consultation outcome: %w", err)
 		}
 		if err := s.recordChange(ctx, Change{
-			At: now, AppointmentID: a.ID, Kind: ChangeStatusSet, Via: ViaSystem, Agent: agent, FromStatus: StatusBooked, ToStatus: status,
+			At: now, AppointmentID: a.ID, Kind: ChangeStatusSet, Via: ViaSystem, Agent: agent, FromStatus: before.Status, ToStatus: status,
 		}); err != nil {
 			return fmt.Errorf("appointment: record consultation outcome: %w", err)
 		}
