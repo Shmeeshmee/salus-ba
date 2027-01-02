@@ -3,6 +3,7 @@ package composition
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -94,6 +95,17 @@ func (s *Service) OpenVisitReport(ctx context.Context, c appointment.Caller, enc
 		s.publish(ctx, d)
 	}
 	return d, nil
+}
+
+// VisitReportSigned tells whether the encounter id has a signed visit report, read in the caller's transaction and
+// scope, unaudited: for the finish of an in-person visit (encounter.Reports, plan visit-close), which decides and
+// audits itself.
+func (s *Service) VisitReportSigned(ctx context.Context, encounterID string) (bool, error) {
+	signed, err := s.Repo.VisitReportSigned(ctx, encounterID)
+	if err != nil {
+		return false, fmt.Errorf("composition: visit report signed: %w", err)
+	}
+	return signed, nil
 }
 
 // visitReport returns the clinic's visit report template, storing it (audited) when the clinic has none yet.

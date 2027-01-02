@@ -4140,7 +4140,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read an in-person visit's outcome
+         * @description The state of the in-person visit, the reason it was closed without its signed visit report, and whether the report is signed; nothing of the report. For the appointment's practitioner and the clinic's administrator; reception, the patient and anyone else never receive the reason. Plan visit-close, package 1.3. Audited as a read of the encounter, also when refused.
+         */
+        get: operations["readVisit"];
         put?: never;
         /**
          * Start an in-person visit
@@ -4164,9 +4168,29 @@ export interface paths {
         put?: never;
         /**
          * Finish an in-person visit
-         * @description Finishes the in-person visit's encounter and marks the appointment fulfilled. Repeating it returns the finished encounter. For the appointment's practitioner. Built in package 1.1 of plan visit-record. Audited, also when refused.
+         * @description Finishes the in-person visit's encounter and marks the appointment fulfilled, once its visit report is signed; without one, close it with a reason (POST .../visit/close). Repeating it returns the finished encounter, as a close left it. For the appointment's practitioner. Built in package 1.1 of plan visit-record, the report's rule in plan visit-close. Audited, also when refused.
          */
         post: operations["finishVisit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clinic/appointments/{id}/visit/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close an in-person visit without a report
+         * @description Finishes the in-person visit's encounter without a signed visit report, with a reason: `patient_left`, or `other` with a note of 1 to 200 characters (trimmed). The appointment is marked fulfilled, as a finish does. The report can still be signed after; the reason stays. Repeating it, or a finish after it, returns the finished encounter unchanged. For the appointment's practitioner. Plan visit-close, package 1.1. Audited, also when refused.
+         */
+        post: operations["closeVisit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5741,7 +5765,7 @@ export interface components {
         /** @description Every JSON API error. The code is fixed per case; it never carries internal text. */
         Error: {
             /** @enum {string} */
-            error: "invalid_request" | "invalid_email" | "invalid_password" | "email_taken" | "unauthenticated" | "wrong_credentials" | "rate_limited" | "invalid_challenge" | "wrong_code" | "already_enrolled" | "not_enrolled" | "csrf" | "forbidden" | "invalid_role" | "invalid_name" | "invalid_invite" | "invalid_birth_date" | "invalid_phone" | "not_found" | "version_conflict" | "consent_active" | "consent_inactive" | "consent_active" | "profile_required" | "invalid_specialty" | "invalid_slot_minutes" | "invalid_availability" | "consent_required" | "transcription_consent_required" | "slot_unavailable" | "not_reschedulable" | "cancellation_window_closed" | "appointment_closed" | "appointment_not_started" | "invalid_status" | "join_window_not_open" | "consultation_ended" | "practitioner_did_not_join" | "consultation_not_started" | "not_draft" | "not_active" | "draft_exists" | "invalid_questionnaire" | "already_requested" | "appointment_started" | "submitted" | "withdrawn" | "past_due" | "answers_invalid" | "not_attachment_item" | "length_required" | "too_large" | "response_full" | "too_many_files" | "unsupported_type" | "scanning" | "range_not_satisfiable" | "attachments_pending" | "language_unavailable" | "language_locked" | "translation_incomplete" | "note_required" | "internal error" | "timeout" | "invalid_cursor" | "if_match_required" | "websocket_required" | "origin" | "correction_window_closed" | "invalid_service" | "invalid_receipt" | "already_reversed" | "billing_details_missing" | "fiscal_report_failed" | "answer_not_enabled" | "fiscal_report_not_failed" | "invalid_signup" | "invalid_verification" | "invalid_import" | "invalid_quote" | "invalid_profile" | "not_in_person" | "invalid_data_request" | "data_request_closed" | "already_extended" | "request_overdue" | "export_in_progress" | "invalid_location" | "resource_busy" | "invalid_diagnostic_report" | "report_released" | "invalid_care_plan" | "care_plan_not_draft" | "care_plan_ended";
+            error: "invalid_request" | "invalid_email" | "invalid_password" | "email_taken" | "unauthenticated" | "wrong_credentials" | "rate_limited" | "invalid_challenge" | "wrong_code" | "already_enrolled" | "not_enrolled" | "csrf" | "forbidden" | "invalid_role" | "invalid_name" | "invalid_invite" | "invalid_birth_date" | "invalid_phone" | "not_found" | "version_conflict" | "consent_active" | "consent_inactive" | "consent_active" | "profile_required" | "invalid_specialty" | "invalid_slot_minutes" | "invalid_availability" | "consent_required" | "transcription_consent_required" | "slot_unavailable" | "not_reschedulable" | "cancellation_window_closed" | "appointment_closed" | "appointment_not_started" | "invalid_status" | "join_window_not_open" | "consultation_ended" | "practitioner_did_not_join" | "consultation_not_started" | "not_draft" | "not_active" | "draft_exists" | "invalid_questionnaire" | "already_requested" | "appointment_started" | "submitted" | "withdrawn" | "past_due" | "answers_invalid" | "not_attachment_item" | "length_required" | "too_large" | "response_full" | "too_many_files" | "unsupported_type" | "scanning" | "range_not_satisfiable" | "attachments_pending" | "language_unavailable" | "language_locked" | "translation_incomplete" | "note_required" | "internal error" | "timeout" | "invalid_cursor" | "if_match_required" | "websocket_required" | "origin" | "correction_window_closed" | "invalid_service" | "invalid_receipt" | "already_reversed" | "billing_details_missing" | "fiscal_report_failed" | "answer_not_enabled" | "fiscal_report_not_failed" | "invalid_signup" | "invalid_verification" | "invalid_import" | "invalid_quote" | "invalid_profile" | "not_in_person" | "invalid_data_request" | "data_request_closed" | "already_extended" | "request_overdue" | "export_in_progress" | "invalid_location" | "resource_busy" | "invalid_diagnostic_report" | "report_released" | "invalid_care_plan" | "care_plan_not_draft" | "care_plan_ended" | "report_required" | "invalid_reason" | "visit_started" | "not_started" | "not_arrived";
             /** @description With `invalid_questionnaire`, `answers_invalid`, `answer_not_enabled` and `translation_incomplete` only, the offending items' linkIds in document order. */
             linkIds?: string[];
             /** @description With `translation_incomplete` only, the translation that is incomplete. */
@@ -6289,8 +6313,36 @@ export interface components {
              * @description Absent while in progress.
              */
             periodEnd?: string;
+            /**
+             * @description Why the in-person visit was closed without its signed report; absent otherwise. Part of the clinical record: sent to the visit's practitioner only (the clinic's administrator reads it in VisitOutcome), never to the desk, the patient or another clinic.
+             * @enum {string}
+             */
+            closedReason?: "patient_left" | "other";
+            /** @description The note of the reason other; absent otherwise. */
+            closedNote?: string;
             /** Format: int32 */
             versionId: number;
+        };
+        /** @description What the visit's practitioner and the clinic's administrator read of an in-person visit: its state, the reason it was closed without its signed report, and whether the report is signed. Nothing of the report. */
+        VisitOutcome: {
+            /** @enum {string} */
+            status: "in-progress" | "finished";
+            /**
+             * @description Why the visit was closed without its signed report; absent otherwise. Part of the clinical record.
+             * @enum {string}
+             */
+            closedReason?: "patient_left" | "other";
+            /** @description The note of the reason other; absent otherwise. */
+            closedNote?: string;
+            /** @description The visit report is signed (also after a close). */
+            reportSigned: boolean;
+        };
+        /** @description Why an in-person visit is closed without its signed report. */
+        CloseVisitRequest: {
+            /** @enum {string} */
+            reason: "patient_left" | "other";
+            /** @description Required with other (1 to 200 characters), absent with patient_left. */
+            note?: string;
         };
         /** @description One diagnosis of a diagnoses field: an MKB-10 code, or no code (the practitioner's choice) and then a text of its own; a detail (side, place, size); and whether it is only suspected (provisional). Health data. */
         VisitDiagnosis: {
@@ -9534,7 +9586,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `appointment_not_started`: the start has not passed; `appointment_closed`: the appointment is no longer booked (and the request is not a correction); `correction_window_closed`: a correction more than 30 days after the start. */
+            /** @description `appointment_not_started`: the start has not passed; `appointment_closed`: the appointment is no longer booked (and the request is not a correction); `correction_window_closed`: a correction more than 30 days after the start; `visit_started`: a no-show (or a correction into one) of an in-person visit already started, which is closed with a reason instead (plan visit-close); `report_required`: an in-person visit marked fulfilled (not by a correction) before its visit report is signed. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18153,6 +18205,57 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    readVisit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["AppointmentID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The visit's outcome; not to be stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitOutcome"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `forbidden`: anyone but the appointment's practitioner and the clinic's administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found`: no such appointment the caller may see, or its visit has not been started. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_in_person`: a video visit. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
     startVisit: {
         parameters: {
             query?: never;
@@ -18214,6 +18317,65 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["VisitEncounter"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description `forbidden`: anyone but the appointment's practitioner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found`: no such appointment the caller may see. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_in_person`: a video visit; `not_started`: the visit has not been started; `report_required`: its visit report is not signed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    closeVisit: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Sent as `1` by the web app on every write. Required with the session cookie on POST, PUT, PATCH and DELETE (403 `csrf` without it). On the login steps it asks for the session in the cookie instead of the body. */
+                "X-Salus-CSRF"?: components["parameters"]["CSRF"];
+            };
+            path: {
+                id: components["parameters"]["AppointmentID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseVisitRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["VisitEncounter"];
+            /** @description `invalid_reason`: no or an unknown reason, a note with `patient_left`, a note of `other` that is empty or over 200 characters, or a body that is not the request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             401: components["responses"]["Unauthenticated"];
             /** @description `forbidden`: anyone but the appointment's practitioner. */
             403: {

@@ -11,9 +11,54 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const closeEncounter = `-- name: CloseEncounter :one
+UPDATE encounter
+SET status = 'finished', period_end = $1, updated_at = $1, version_id = version_id + 1,
+    closed_reason = $2, closed_note = $3
+WHERE appointment_id = $4 AND status = 'in-progress'
+RETURNING id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
+          version_id, status, class, closed_reason, closed_note
+`
+
+type CloseEncounterParams struct {
+	At            pgtype.Timestamptz
+	ClosedReason  pgtype.Text
+	ClosedNote    pgtype.Text
+	AppointmentID pgtype.UUID
+}
+
+// An in-person visit finished without its signed report, with the reason (and the note of other); only an encounter
+// in progress, as FinishEncounter.
+func (q *Queries) CloseEncounter(ctx context.Context, arg CloseEncounterParams) (Encounter, error) {
+	row := q.db.QueryRow(ctx, closeEncounter,
+		arg.At,
+		arg.ClosedReason,
+		arg.ClosedNote,
+		arg.AppointmentID,
+	)
+	var i Encounter
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.AppointmentID,
+		&i.OrganizationID,
+		&i.PatientID,
+		&i.PractitionerRoleID,
+		&i.VersionID,
+		&i.Status,
+		&i.Class,
+		&i.ClosedReason,
+		&i.ClosedNote,
+	)
+	return i, err
+}
+
 const encounterByAppointment = `-- name: EncounterByAppointment :one
 SELECT id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
-       version_id, status, class
+       version_id, status, class, closed_reason, closed_note
 FROM encounter
 WHERE appointment_id = $1
 `
@@ -34,13 +79,15 @@ func (q *Queries) EncounterByAppointment(ctx context.Context, appointmentID pgty
 		&i.VersionID,
 		&i.Status,
 		&i.Class,
+		&i.ClosedReason,
+		&i.ClosedNote,
 	)
 	return i, err
 }
 
 const encounterByID = `-- name: EncounterByID :one
 SELECT id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
-       version_id, status, class
+       version_id, status, class, closed_reason, closed_note
 FROM encounter
 WHERE id = $1
 `
@@ -61,6 +108,8 @@ func (q *Queries) EncounterByID(ctx context.Context, id pgtype.UUID) (Encounter,
 		&i.VersionID,
 		&i.Status,
 		&i.Class,
+		&i.ClosedReason,
+		&i.ClosedNote,
 	)
 	return i, err
 }
@@ -79,7 +128,7 @@ func (q *Queries) EncounterOrganization(ctx context.Context, id pgtype.UUID) (pg
 
 const encountersOfPatient = `-- name: EncountersOfPatient :many
 SELECT id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
-       version_id, status, class
+       version_id, status, class, closed_reason, closed_note
 FROM encounter
 WHERE patient_id = $1
 ORDER BY period_start, id
@@ -110,6 +159,8 @@ func (q *Queries) EncountersOfPatient(ctx context.Context, patientID pgtype.UUID
 			&i.VersionID,
 			&i.Status,
 			&i.Class,
+			&i.ClosedReason,
+			&i.ClosedNote,
 		); err != nil {
 			return nil, err
 		}
@@ -126,7 +177,7 @@ UPDATE encounter
 SET status = 'finished', period_end = $1, updated_at = $1, version_id = version_id + 1
 WHERE appointment_id = $2 AND status = 'in-progress'
 RETURNING id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
-          version_id, status, class
+          version_id, status, class, closed_reason, closed_note
 `
 
 type FinishEncounterParams struct {
@@ -151,13 +202,15 @@ func (q *Queries) FinishEncounter(ctx context.Context, arg FinishEncounterParams
 		&i.VersionID,
 		&i.Status,
 		&i.Class,
+		&i.ClosedReason,
+		&i.ClosedNote,
 	)
 	return i, err
 }
 
 const patientHistoryEncounters = `-- name: PatientHistoryEncounters :many
 SELECT id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
-       version_id, status, class
+       version_id, status, class, closed_reason, closed_note
 FROM encounter
 WHERE patient_id = $1
   AND ($2::uuid IS NULL OR organization_id = $2::uuid)
@@ -213,6 +266,8 @@ func (q *Queries) PatientHistoryEncounters(ctx context.Context, arg PatientHisto
 			&i.VersionID,
 			&i.Status,
 			&i.Class,
+			&i.ClosedReason,
+			&i.ClosedNote,
 		); err != nil {
 			return nil, err
 		}
@@ -226,7 +281,7 @@ func (q *Queries) PatientHistoryEncounters(ctx context.Context, arg PatientHisto
 
 const searchEncounters = `-- name: SearchEncounters :many
 SELECT id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
-       version_id, status, class
+       version_id, status, class, closed_reason, closed_note
 FROM encounter
 WHERE ($1::uuid IS NULL OR appointment_id = $1::uuid)
   AND ($2::uuid IS NULL OR patient_id = $2::uuid)
@@ -274,6 +329,8 @@ func (q *Queries) SearchEncounters(ctx context.Context, arg SearchEncountersPara
 			&i.VersionID,
 			&i.Status,
 			&i.Class,
+			&i.ClosedReason,
+			&i.ClosedNote,
 		); err != nil {
 			return nil, err
 		}
@@ -290,7 +347,7 @@ INSERT INTO encounter (appointment_id, organization_id, patient_id, practitioner
 VALUES ($1, $2, $3, $4, 'in-progress', $5, $6, $6, $6)
 ON CONFLICT (appointment_id) DO NOTHING
 RETURNING id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
-          version_id, status, class
+          version_id, status, class, closed_reason, closed_note
 `
 
 type StartEncounterParams struct {
@@ -327,6 +384,40 @@ func (q *Queries) StartEncounter(ctx context.Context, arg StartEncounterParams) 
 		&i.VersionID,
 		&i.Status,
 		&i.Class,
+		&i.ClosedReason,
+		&i.ClosedNote,
+	)
+	return i, err
+}
+
+const visitEncounter = `-- name: VisitEncounter :one
+SELECT id, created_at, updated_at, period_start, period_end, appointment_id, organization_id, patient_id, practitioner_role_id,
+       version_id, status, class, closed_reason, closed_note
+FROM encounter
+WHERE appointment_id = $1
+FOR UPDATE
+`
+
+// An in-person visit's encounter with its reason, locked until the transaction ends: a finish and a close at once
+// give one result (plan visit-close). Only the visit's own paths read the reason (decision 4).
+func (q *Queries) VisitEncounter(ctx context.Context, appointmentID pgtype.UUID) (Encounter, error) {
+	row := q.db.QueryRow(ctx, visitEncounter, appointmentID)
+	var i Encounter
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.AppointmentID,
+		&i.OrganizationID,
+		&i.PatientID,
+		&i.PractitionerRoleID,
+		&i.VersionID,
+		&i.Status,
+		&i.Class,
+		&i.ClosedReason,
+		&i.ClosedNote,
 	)
 	return i, err
 }

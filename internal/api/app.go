@@ -354,6 +354,9 @@ func newConsultRecord(p consultPorts, caller func(ctx context.Context) (appointm
 		Audit:      p.audit, Tx: p.tx, Clock: clock.System{}, KEK: p.kek, Log: log, Tagger: terms,
 		Accounts: p.appointments, // a patient the clinic registered gets no e-mail (clinic-cms W1)
 	})
+	// Plan visit-close: the finish of an in-person visit asks for its signed report, and a status set by hand for the
+	// visit's state; both exist only once the documents are built on the encounters.
+	p.encounters.Reports, p.appointments.InPerson = documents, p.encounters
 	suggestions := suggestion.NewService(suggestion.Ports{
 		Repo: suggestion.NewPostgresRepository(p.pool), Encounters: p.encounters, Consents: p.consents, Records: transcripts,
 		Publisher: suggestion.NewRedisPublisher(p.rdb), Audit: p.audit, Tx: p.tx,

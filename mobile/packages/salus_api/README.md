@@ -84,6 +84,7 @@ Class | Method | HTTP request | Description
 *AppointmentsApi* | [**bookForPatient**](doc//AppointmentsApi.md#bookforpatient) | **POST** /clinic/appointments | Book a visit for a patient
 *AppointmentsApi* | [**cancelAppointment**](doc//AppointmentsApi.md#cancelappointment) | **POST** /appointments/{id}/cancel | Cancel an appointment
 *AppointmentsApi* | [**cancelForPatient**](doc//AppointmentsApi.md#cancelforpatient) | **POST** /clinic/appointments/{id}/cancel | Cancel a patient's visit
+*AppointmentsApi* | [**closeVisit**](doc//AppointmentsApi.md#closevisit) | **POST** /clinic/appointments/{id}/visit/close | Close an in-person visit without a report
 *AppointmentsApi* | [**confirmAppointment**](doc//AppointmentsApi.md#confirmappointment) | **POST** /appointments/{id}/confirm | The patient confirms they will come
 *AppointmentsApi* | [**finishVisit**](doc//AppointmentsApi.md#finishvisit) | **POST** /clinic/appointments/{id}/visit/finish | Finish an in-person visit
 *AppointmentsApi* | [**getAppointmentActions**](doc//AppointmentsApi.md#getappointmentactions) | **GET** /appointments/{id}/actions | What the patient may do with their appointment now
@@ -92,6 +93,7 @@ Class | Method | HTTP request | Description
 *AppointmentsApi* | [**listAppointmentChanges**](doc//AppointmentsApi.md#listappointmentchanges) | **GET** /appointments/{id}/changes | An appointment's history
 *AppointmentsApi* | [**listNoShowFlags**](doc//AppointmentsApi.md#listnoshowflags) | **GET** /clinic/noshow-flags | Repeat no-show flags beside the calendar's appointments
 *AppointmentsApi* | [**markArrived**](doc//AppointmentsApi.md#markarrived) | **POST** /clinic/appointments/{id}/arrive | The patient arrived at the desk
+*AppointmentsApi* | [**readVisit**](doc//AppointmentsApi.md#readvisit) | **GET** /clinic/appointments/{id}/visit | Read an in-person visit's outcome
 *AppointmentsApi* | [**rescheduleAppointment**](doc//AppointmentsApi.md#rescheduleappointment) | **POST** /appointments/{id}/reschedule | The patient moves their appointment to another free slot of the same practitioner role
 *AppointmentsApi* | [**rescheduleForPatient**](doc//AppointmentsApi.md#rescheduleforpatient) | **POST** /clinic/appointments/{id}/reschedule | Move a patient's visit to another slot
 *AppointmentsApi* | [**setAppointmentSettings**](doc//AppointmentsApi.md#setappointmentsettings) | **PUT** /clinic/appointment-settings | Replace the admin's clinic's appointment settings
@@ -382,6 +384,7 @@ Class | Method | HTTP request | Description
  - [ClinicSetup](doc//ClinicSetup.md)
  - [ClinicWaitlist](doc//ClinicWaitlist.md)
  - [ClinicWaitlistEntry](doc//ClinicWaitlistEntry.md)
+ - [CloseVisitRequest](doc//CloseVisitRequest.md)
  - [CommandError](doc//CommandError.md)
  - [CommandErrorMessage](doc//CommandErrorMessage.md)
  - [ConfirmRequest](doc//ConfirmRequest.md)
@@ -615,6 +618,7 @@ Class | Method | HTTP request | Description
  - [VisitDiagnosis](doc//VisitDiagnosis.md)
  - [VisitEncounter](doc//VisitEncounter.md)
  - [VisitMode](doc//VisitMode.md)
+ - [VisitOutcome](doc//VisitOutcome.md)
  - [WaitlistEntry](doc//WaitlistEntry.md)
  - [WaitlistEntryList](doc//WaitlistEntryList.md)
  - [WaitlistOffer](doc//WaitlistOffer.md)

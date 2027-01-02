@@ -366,6 +366,14 @@ func draftOf(row compositiondb.DraftRow) (Draft, error) {
 
 func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
 
+func (r *postgresRepository) VisitReportSigned(ctx context.Context, encounterID string) (bool, error) {
+	var id pgtype.UUID
+	if id.Scan(encounterID) != nil {
+		return false, nil
+	}
+	return r.q(ctx).VisitReportSigned(ctx, id)
+}
+
 func (r *postgresRepository) VisitReport(ctx context.Context, org string) (Template, error) {
 	var uorg pgtype.UUID
 	if uorg.Scan(org) != nil {

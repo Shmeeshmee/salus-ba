@@ -179,8 +179,10 @@ var receptionRoutes = map[string]receptionClass{
 	"PUT /clinic/care-plans/{id}": refused, "POST /clinic/care-plans/{id}/book": refused,
 	"POST /clinic/care-plans/{id}/cancel": refused, "GET /me/care-plans": stranger,
 	// The visit report and the MKB-10 diagnoses (plan visit-record): clinical, the practitioner's alone.
-	"POST /clinic/appointments/{id}/visit": refused, "POST /clinic/appointments/{id}/visit/finish": refused,
-	"POST /encounters/{id}/visit-report": refused, "PATCH /drafts/{id}": refused,
+	"POST /clinic/appointments/{id}/visit": refused, "POST /clinic/appointments/{id}/visit/finish": refused, "POST /clinic/appointments/{id}/visit/close": refused,
+	// The reason a visit was closed is never the desk's (plan visit-close, decision 4).
+	"GET /clinic/appointments/{id}/visit": refused,
+	"POST /encounters/{id}/visit-report":  refused, "PATCH /drafts/{id}": refused,
 	"GET /terminology/diagnoses": refused, "GET /terminology/diagnoses/browse": refused, "GET /me/diagnoses": refused,
 	"PUT /me/diagnoses/favourites/{code}": refused, "DELETE /me/diagnoses/favourites/{code}": refused,
 }

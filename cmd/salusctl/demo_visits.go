@@ -145,7 +145,8 @@ func sameDay(a, b time.Time) bool {
 }
 
 // visit books v on the slot s, as its patient in the app or as the desk, and takes it to its state: cancelled
-// before it is moved back (a cancellation is of a visit ahead), then moved, then marked by its practitioner.
+// before it is moved back (a cancellation is of a visit ahead), then moved, then marked by its practitioner; an
+// in-person visit that took place goes through the visit (inPerson).
 func (d *demoSeed) visit(ctx context.Context, v *demoVisit) error {
 	s := v.slot
 	who := d.people[v.patient]
@@ -176,9 +177,28 @@ func (d *demoSeed) visit(ctx context.Context, v *demoVisit) error {
 	case "arrived":
 		_, err = d.desk.user.must(ctx, http.StatusOK, http.MethodPost, "/clinic/appointments/"+v.id+"/arrive", nil, nil)
 	case "fulfilled", "noshow":
+		if v.status == "fulfilled" && v.mode == "in-person" {
+			return d.inPerson(ctx, v)
+		}
 		_, err = d.practitioners[v.clinician].user.must(ctx, http.StatusOK, http.MethodPost, "/appointments/"+v.id+"/status",
 			map[string]string{"status": v.status}, nil)
 	}
+	return err
+}
+
+// inPerson takes the in-person visit v through the visit, as a fulfilled one needs its report signed or a reason
+// (plan visit-close): the desk marks the patient arrived, the practitioner starts the visit and closes it as the
+// patient left.
+func (d *demoSeed) inPerson(ctx context.Context, v *demoVisit) error {
+	if _, err := d.desk.user.must(ctx, http.StatusOK, http.MethodPost, "/clinic/appointments/"+v.id+"/arrive", nil, nil); err != nil {
+		return err
+	}
+	by := d.practitioners[v.clinician].user
+	base := "/clinic/appointments/" + v.id + "/visit"
+	if _, err := by.must(ctx, http.StatusOK, http.MethodPost, base, nil, nil); err != nil {
+		return err
+	}
+	_, err := by.must(ctx, http.StatusOK, http.MethodPost, base+"/close", map[string]string{"reason": "patient_left"}, nil)
 	return err
 }
 

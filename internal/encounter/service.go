@@ -28,6 +28,7 @@ type Auditor interface {
 // for the lifecycle, with the caller's access facts for a read, and the consultation's outcome.
 type Appointments interface {
 	Lookup(ctx context.Context, id string) (appointment.Appointment, error)
+	LookupLocked(ctx context.Context, id string) (appointment.Appointment, error)
 	Attendance(ctx context.Context, c appointment.Caller, id string) (appointment.Attendance, error)
 	RecordConsultationOutcome(ctx context.Context, agent, id string, patientJoined bool) error
 }
@@ -50,6 +51,12 @@ type Roles interface {
 	OfPractitioner(ctx context.Context, org, practitionerID string) (practitionerrole.PractitionerRole, error)
 }
 
+// Reports says whether an encounter has a signed visit report (composition.Service), in the caller's transaction and
+// scope, unaudited: the finish of an in-person visit and its VisitState (plan visit-close, decisions 1 and 8).
+type Reports interface {
+	VisitReportSigned(ctx context.Context, encounterID string) (bool, error)
+}
+
 // Ports are the Service's dependencies. Consents, Visits and Roles serve the history only (service_history.go).
 type Ports struct {
 	Repo         Repository
@@ -60,6 +67,9 @@ type Ports struct {
 	Consents     Consents
 	Visits       Visits
 	Roles        Roles
+	// Reports serves the in-person visit's finish and VisitState only (service_visit.go): needed only by the api's
+	// Service.
+	Reports Reports
 }
 
 // Service holds the encounter rules (SPEC.md §2 "Encounter", "Ending", "Outcome").

@@ -19,6 +19,8 @@ class VisitEncounter {
     required this.status,
     required this.periodStart,
     this.periodEnd,
+    this.closedReason,
+    this.closedNote,
     required this.versionId,
   });
 
@@ -42,6 +44,18 @@ class VisitEncounter {
   ///
   DateTime? periodEnd;
 
+  /// Why the in-person visit was closed without its signed report; absent otherwise. Part of the clinical record: sent to the visit's practitioner only (the clinic's administrator reads it in VisitOutcome), never to the desk, the patient or another clinic.
+  VisitEncounterClosedReasonEnum? closedReason;
+
+  /// The note of the reason other; absent otherwise.
+  ///
+  /// Please note: This property should have been non-nullable! Since the specification file
+  /// does not include a default value (using the "default:" property), however, the generated
+  /// source code must fall back to having a nullable type.
+  /// Consider adding a "default:" property in the specification file to hide this note.
+  ///
+  String? closedNote;
+
   int versionId;
 
   @override
@@ -54,6 +68,8 @@ class VisitEncounter {
           other.status == status &&
           other.periodStart == periodStart &&
           other.periodEnd == periodEnd &&
+          other.closedReason == closedReason &&
+          other.closedNote == closedNote &&
           other.versionId == versionId;
 
   @override
@@ -65,11 +81,13 @@ class VisitEncounter {
       (status.hashCode) +
       (periodStart.hashCode) +
       (periodEnd == null ? 0 : periodEnd!.hashCode) +
+      (closedReason == null ? 0 : closedReason!.hashCode) +
+      (closedNote == null ? 0 : closedNote!.hashCode) +
       (versionId.hashCode);
 
   @override
   String toString() =>
-      'VisitEncounter[id=$id, appointmentId=$appointmentId, class_=$class_, status=$status, periodStart=$periodStart, periodEnd=$periodEnd, versionId=$versionId]';
+      'VisitEncounter[id=$id, appointmentId=$appointmentId, class_=$class_, status=$status, periodStart=$periodStart, periodEnd=$periodEnd, closedReason=$closedReason, closedNote=$closedNote, versionId=$versionId]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
@@ -82,6 +100,16 @@ class VisitEncounter {
       json[r'periodEnd'] = this.periodEnd!.toUtc().toIso8601String();
     } else {
       json[r'periodEnd'] = null;
+    }
+    if (this.closedReason != null) {
+      json[r'closedReason'] = this.closedReason;
+    } else {
+      json[r'closedReason'] = null;
+    }
+    if (this.closedNote != null) {
+      json[r'closedNote'] = this.closedNote;
+    } else {
+      json[r'closedNote'] = null;
     }
     json[r'versionId'] = this.versionId;
     return json;
@@ -132,6 +160,9 @@ class VisitEncounter {
         status: VisitEncounterStatusEnum.fromJson(json[r'status'])!,
         periodStart: mapDateTime(json, r'periodStart', r'')!,
         periodEnd: mapDateTime(json, r'periodEnd', r''),
+        closedReason:
+            VisitEncounterClosedReasonEnum.fromJson(json[r'closedReason']),
+        closedNote: mapValueOfType<String>(json, r'closedNote'),
         versionId: mapValueOfType<int>(json, r'versionId')!,
       );
     }
@@ -363,4 +394,89 @@ class VisitEncounterStatusEnumTypeTransformer {
 
   /// The singleton instance of this transformer.
   static VisitEncounterStatusEnumTypeTransformer? _instance;
+}
+
+/// Why the in-person visit was closed without its signed report; absent otherwise. Part of the clinical record: sent to the visit's practitioner only (the clinic's administrator reads it in VisitOutcome), never to the desk, the patient or another clinic.
+enum VisitEncounterClosedReasonEnum {
+  patientLeft._(r'patient_left'),
+  other._(r'other'),
+  ;
+
+  /// Instantiate a new enum with the provided value.
+  const VisitEncounterClosedReasonEnum._(this._value);
+
+  /// The underlying value of this enum member.
+  final String _value;
+
+  @override
+  String toString() => _value;
+
+  /// Encodes this enum as a value suitable for JSON.
+  String toJson() => _value;
+
+  /// Returns the instance of [VisitEncounterClosedReasonEnum] that was successfully decoded
+  /// from the passed [value] on success, null otherwise.
+  static VisitEncounterClosedReasonEnum? fromJson(dynamic value) =>
+      VisitEncounterClosedReasonEnumTypeTransformer().decode(value);
+
+  /// Returns a [List] containing instances of [VisitEncounterClosedReasonEnum]
+  /// that were successfully decoded from the passed [JSON][json].
+  static List<VisitEncounterClosedReasonEnum> listFromJson(
+    dynamic json, {
+    bool growable = false,
+  }) {
+    final result = <VisitEncounterClosedReasonEnum>[];
+    if (json is List && json.isNotEmpty) {
+      for (final row in json) {
+        final value = VisitEncounterClosedReasonEnum.fromJson(row);
+        if (value != null) {
+          result.add(value);
+        }
+      }
+    }
+    return result.toList(growable: growable);
+  }
+}
+
+/// Transformation class that can [encode] an instance of [VisitEncounterClosedReasonEnum] to String,
+/// and [decode] dynamic data back to [VisitEncounterClosedReasonEnum].
+class VisitEncounterClosedReasonEnumTypeTransformer {
+  factory VisitEncounterClosedReasonEnumTypeTransformer() =>
+      _instance ??= const VisitEncounterClosedReasonEnumTypeTransformer._();
+
+  const VisitEncounterClosedReasonEnumTypeTransformer._();
+
+  String encode(VisitEncounterClosedReasonEnum data) => data._value;
+
+  /// Returns the instance of [VisitEncounterClosedReasonEnum] that was successfully decoded
+  /// from the passed [data] value on success, null otherwise.
+  ///
+  /// If [allowNull] is true and the [dynamic value][data] cannot be decoded successfully,
+  /// then null is returned. However, if [allowNull] is false and the [dynamic value][data]
+  /// cannot be decoded successfully, then an [UnimplementedError] is thrown.
+  ///
+  /// The [allowNull] is very handy when an API changes and a new enum value is added or removed,
+  /// and users are still using an old app with the old code.
+  VisitEncounterClosedReasonEnum? decode(dynamic data,
+      {bool allowNull = true}) {
+    if (data is VisitEncounterClosedReasonEnum) {
+      return data;
+    }
+    if (data != null) {
+      switch (data) {
+        case r'patient_left':
+          return VisitEncounterClosedReasonEnum.patientLeft;
+        case r'other':
+          return VisitEncounterClosedReasonEnum.other;
+        default:
+          if (!allowNull) {
+            throw ArgumentError('Unknown enum value to decode: $data');
+          }
+      }
+    }
+    return null;
+  }
+
+  /// The singleton instance of this transformer.
+  static VisitEncounterClosedReasonEnumTypeTransformer? _instance;
 }

@@ -24,4 +24,10 @@ var (
 	ErrAppointmentClosed = errors.New("encounter: the appointment is closed")
 	// ErrNotStarted is returned for the finish of a visit that was never started.
 	ErrNotStarted = errors.New("encounter: the visit has not been started")
+	// ErrReportRequired is returned for the finish of an in-person visit whose visit report is not signed (plan
+	// visit-close, decision 1): it is closed with a reason instead.
+	ErrReportRequired = errors.New("encounter: the visit report is not signed")
+	// ErrInvalidReason is returned for a close without a known reason, or with a note where none belongs or of
+	// the wrong length.
+	ErrInvalidReason = errors.New("encounter: invalid closing reason")
 )

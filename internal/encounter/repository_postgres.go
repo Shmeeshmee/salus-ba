@@ -65,7 +65,40 @@ func (r *postgresRepository) Finish(ctx context.Context, appointmentID string, a
 	case err != nil:
 		return Encounter{}, false, err
 	}
-	return toEncounter(row), true, nil
+	return toVisit(row), true, nil
+}
+
+func (r *postgresRepository) Close(ctx context.Context, appointmentID string, at time.Time, reason ClosedReason, note string) (Encounter, bool, error) {
+	var appt pgtype.UUID
+	if appt.Scan(appointmentID) != nil {
+		return Encounter{}, false, nil
+	}
+	row, err := r.q(ctx).CloseEncounter(ctx, encounterdb.CloseEncounterParams{
+		AppointmentID: appt, At: ts(at), ClosedReason: pgtype.Text{String: string(reason), Valid: true},
+		ClosedNote: pgtype.Text{String: note, Valid: note != ""},
+	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return Encounter{}, false, nil
+	case err != nil:
+		return Encounter{}, false, err
+	}
+	return toVisit(row), true, nil
+}
+
+func (r *postgresRepository) Visit(ctx context.Context, appointmentID string) (Encounter, error) {
+	var appt pgtype.UUID
+	if appt.Scan(appointmentID) != nil {
+		return Encounter{}, ErrNotFound
+	}
+	row, err := r.q(ctx).VisitEncounter(ctx, appt)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return Encounter{}, ErrNotFound
+	case err != nil:
+		return Encounter{}, err
+	}
+	return toVisit(row), nil
 }
 
 func (r *postgresRepository) ByID(ctx context.Context, id string) (Encounter, error) {
@@ -156,6 +189,14 @@ func optTS(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, 
 
 func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
 
+// toVisit is toEncounter with the reason, for the visit's own paths only (Encounter.ClosedReason).
+func toVisit(row encounterdb.Encounter) Encounter {
+	e := toEncounter(row)
+	e.ClosedReason, e.ClosedNote = ClosedReason(row.ClosedReason.String), row.ClosedNote.String
+	return e
+}
+
+// toEncounter maps a row without its reason, which no read but the visit's own gives (Encounter.ClosedReason).
 func toEncounter(row encounterdb.Encounter) Encounter {
 	return Encounter{
 		PeriodStart: row.PeriodStart.Time, PeriodEnd: row.PeriodEnd.Time, LastUpdated: row.UpdatedAt.Time,

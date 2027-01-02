@@ -1032,6 +1032,21 @@ func (q *Queries) UpdateTemplate(ctx context.Context, arg UpdateTemplateParams) 
 	return i, err
 }
 
+const visitReportSigned = `-- name: VisitReportSigned :one
+SELECT EXISTS (SELECT 1
+               FROM document_draft d
+               JOIN document_template t ON t.id = d.template_id
+               WHERE d.encounter_id = $1 AND d.status = 'final' AND t.kind = 'visit-report') AS signed
+`
+
+// Whether the encounter has a signed visit report: a final document of a visit-report template (plan visit-close).
+func (q *Queries) VisitReportSigned(ctx context.Context, encounterID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, visitReportSigned, encounterID)
+	var signed bool
+	err := row.Scan(&signed)
+	return signed, err
+}
+
 const visitReportTemplate = `-- name: VisitReportTemplate :one
 SELECT id, organization_id, title, language, status, type_code, fields, version_id, updated_at
 FROM document_template

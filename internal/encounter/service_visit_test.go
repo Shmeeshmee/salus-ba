@@ -61,6 +61,7 @@ func TestStartVisit_RepeatGivesTheSameEncounter(t *testing.T) {
 	checkEvents(t, "StartVisit twice", f.audit,
 		event(pract, auditevent.CodeCreate, first.ID, auditevent.OutcomeSuccess), event(pract, auditevent.CodeRead, first.ID, auditevent.OutcomeSuccess))
 
+	f.reports.signed[first.ID] = true
 	if _, err := f.svc.FinishVisit(t.Context(), pract, apptA); err != nil {
 		t.Fatal(err)
 	}
@@ -75,14 +76,16 @@ func TestStartVisit_RepeatGivesTheSameEncounter(t *testing.T) {
 	}
 }
 
-// Finishing ends the encounter now, audited as the practitioner's update, and records the appointment's outcome as the
-// video path does: fulfilled, the patient having come. A repeat gives the finished encounter and records nothing more.
+// Finishing with the visit report signed ends the encounter now, audited as the practitioner's update, and records the
+// appointment's outcome as the video path does: fulfilled, the patient having come. A repeat gives the finished
+// encounter and records nothing more.
 func TestFinishVisit_FinishesTheEncounterAndRecordsTheOutcome(t *testing.T) {
 	f := inPerson(appointment.StatusArrived, true)
 	started, err := f.svc.StartVisit(t.Context(), pract, apptA)
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.reports.signed[started.ID] = true
 	f.audit.events = nil
 	got, err := f.svc.FinishVisit(t.Context(), pract, apptA)
 	if err != nil || got.ID != started.ID || got.Status != encounter.StatusFinished || !got.PeriodEnd.Equal(now) || got.VersionID != 2 ||
@@ -149,6 +152,21 @@ func TestStartVisit_Refusals(t *testing.T) {
 			}
 			checkEvents(t, "StartVisit", f.audit, event(tt.caller, auditevent.CodeCreate, "", auditevent.OutcomeMinorFailure))
 		})
+	}
+}
+
+// The start re-reads the appointment locked before it decides: a no-show that committed after the attendance was read
+// (the desk's arrival still shown) closes the visit, and nothing is started (plan visit-close, decision 5).
+func TestStartVisit_RefusesANoShowThatCommittedFirst(t *testing.T) {
+	f := inPerson(appointment.StatusArrived, true)
+	a := f.appts.appts[apptA]
+	a.Status = appointment.StatusNoShow
+	f.appts.appts[apptA] = a
+	if _, err := f.svc.StartVisit(t.Context(), pract, apptA); !errors.Is(err, encounter.ErrAppointmentClosed) {
+		t.Fatalf("StartVisit() = %v, want %v", err, encounter.ErrAppointmentClosed)
+	}
+	if len(f.repo.encounters) != 0 || !f.appts.locked[apptA] {
+		t.Errorf("stored %v, locked %v; want nothing stored and the appointment locked", f.repo.encounters, f.appts.locked)
 	}
 }
 
