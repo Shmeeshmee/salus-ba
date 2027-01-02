@@ -11925,6 +11925,11 @@ components:
             - invalid_care_plan
             - care_plan_not_draft
             - care_plan_ended
+            - report_required
+            - invalid_reason
+            - visit_started
+            - not_started
+            - not_arrived
         linkIds:
           type: array
           items: {type: string}

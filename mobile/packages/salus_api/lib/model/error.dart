@@ -244,6 +244,11 @@ enum ErrorErrorEnum {
   invalidCarePlan._(r'invalid_care_plan'),
   carePlanNotDraft._(r'care_plan_not_draft'),
   carePlanEnded._(r'care_plan_ended'),
+  reportRequired._(r'report_required'),
+  invalidReason._(r'invalid_reason'),
+  visitStarted._(r'visit_started'),
+  notStarted._(r'not_started'),
+  notArrived._(r'not_arrived'),
   ;
 
   /// Instantiate a new enum with the provided value.
@@ -495,6 +500,16 @@ class ErrorErrorEnumTypeTransformer {
           return ErrorErrorEnum.carePlanNotDraft;
         case r'care_plan_ended':
           return ErrorErrorEnum.carePlanEnded;
+        case r'report_required':
+          return ErrorErrorEnum.reportRequired;
+        case r'invalid_reason':
+          return ErrorErrorEnum.invalidReason;
+        case r'visit_started':
+          return ErrorErrorEnum.visitStarted;
+        case r'not_started':
+          return ErrorErrorEnum.notStarted;
+        case r'not_arrived':
+          return ErrorErrorEnum.notArrived;
         default:
           if (!allowNull) {
             throw ArgumentError('Unknown enum value to decode: $data');

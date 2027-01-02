@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ComponentType, type KeyboardEvent } from 'react'
-import type { ApiClient } from './api/client'
+import type { ApiClient, ErrorCode } from './api/client'
 import type { Bundle, FhirClient } from './api/fhir'
 import { attempt } from './api/result'
 import type { components } from './api/schema'
@@ -88,7 +88,7 @@ export function VisitReport({ api, fhir, appointmentId, patientId, Picker, ended
     setError(undefined)
     const res = await attempt(api.POST('/clinic/appointments/{id}/visit/finish', { params: { path: { id: appointmentId } } }))
     setBusy(false)
-    if (!res.ok) return setError(t(finishMessages[res.code ?? ''] ?? 'visitReport.finishFailed'))
+    if (!res.ok) return setError(t((res.code && finishMessages[res.code]) ?? 'visitReport.finishFailed'))
     setOutcome((o) => ({ ...o, reportSigned: true, status: 'finished' }))
     setDone('finished')
     onFinished()
@@ -100,7 +100,7 @@ export function VisitReport({ api, fhir, appointmentId, patientId, Picker, ended
     const res = await attempt(api.POST('/appointments/{id}/status', { params: { path: { id: appointmentId } }, body: { status: 'noshow' } }))
     setBusy(false)
     if (res.ok) return onNoShow()
-    setError(t(noShowMessages[res.code ?? ''] ?? 'visitReport.noShowFailed'))
+    setError(t((res.code && noShowMessages[res.code]) ?? 'visitReport.noShowFailed'))
   }
 
   function closed(reason: Reason, note?: string) {
@@ -149,11 +149,11 @@ export function VisitReport({ api, fhir, appointmentId, patientId, Picker, ended
   )
 }
 
-// The messages of the API's refusals by code. report_required, invalid_reason and visit_started are not in the
-// generated client's list of codes yet, so they are looked up by their text.
-const finishMessages: Record<string, string> = { report_required: 'visitReport.reportRequired' }
-const closeMessages: Record<string, string> = { invalid_reason: 'visitReport.close.invalid', forbidden: 'visitReport.forbidden' }
-const noShowMessages: Record<string, string> = {
+// The messages of the API's refusals by code; a code without one falls back to the action's general failure.
+type Messages = Partial<Record<ErrorCode, string>>
+const finishMessages: Messages = { report_required: 'visitReport.reportRequired' }
+const closeMessages: Messages = { invalid_reason: 'visitReport.close.invalid', forbidden: 'visitReport.forbidden' }
+const noShowMessages: Messages = {
   appointment_not_started: 'visitReport.noShowTooEarly',
   visit_started: 'visitReport.visitStarted',
   forbidden: 'visitReport.forbidden',
@@ -209,7 +209,7 @@ function CloseDialog({ api, appointmentId, onClosed, onCancel }: CloseProps) {
     const res = await attempt(api.POST('/clinic/appointments/{id}/visit/close', { params: { path: { id: appointmentId } }, body }))
     setBusy(false)
     if (res.ok) return onClosed(reason, body.note)
-    setError(t(closeMessages[res.code ?? ''] ?? 'visitReport.close.failed'))
+    setError(t((res.code && closeMessages[res.code]) ?? 'visitReport.close.failed'))
   }
 
   function onKeyDown(e: KeyboardEvent) {
