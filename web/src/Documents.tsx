@@ -1,5 +1,9 @@
-import { useEffect, useId, useState, type Dispatch } from 'react'
+import { useEffect, useId, useMemo, useState, type Dispatch } from 'react'
+import { newPendingApiClient, type PendingApiClient } from './api/pending'
+import { attempt } from './api/result'
 import { DiagnosisUnconfirmed, SignRefused, TranscriptionDeclined, type ConsultActions, type ConsultMessage, type DocumentTerms, type DraftEvent, type DraftField, type Template } from './consult'
+import { DiagnosisPicker } from './DiagnosisPicker'
+import { names } from './diagnosis'
 import { useLanguage, useT } from './i18n/useT'
 import { TermTextLines } from './terminology/Explain'
 import { Alert, Confirm } from './ui'
@@ -10,6 +14,10 @@ type Props = {
   dispatch: Dispatch<ConsultMessage>
   actions: ConsultActions
   onSources: (ids: string[]) => void
+  // pending is the client of the diagnosis list's routes (the page's own when absent), and patientId the patient whose
+  // earlier diagnoses the picker offers (none when absent).
+  pending?: PendingApiClient
+  patientId?: string
 }
 
 type Templates = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; list: Template[] }
@@ -21,8 +29,9 @@ type Asking = 'sign' | 'regenerate'
 // filled fields with their sources and the flags on what the conversation has not covered, edit, and sign. A
 // generation answers with the stored draft, which also comes on the live source (and again on every change); the
 // edits stay on this page until it is signed. A sign needs every required field filled, and every filled coded field
-// (an ICD-10 diagnosis) confirmed by the practitioner: a code they typed counts as confirmed (SAL-19).
-export function Documents({ appointmentId, drafts, dispatch, actions, onSources }: Props) {
+// (an MKB-10 diagnosis, chosen with the picker) confirmed by the practitioner: a code they chose counts as confirmed, a
+// drafted one needs their tick (SAL-19).
+export function Documents({ appointmentId, drafts, dispatch, actions, onSources, pending, patientId = '' }: Props) {
   const t = useT()
   const { language } = useLanguage()
   const id = useId()
@@ -43,6 +52,7 @@ export function Documents({ appointmentId, drafts, dispatch, actions, onSources 
   const [asking, setAsking] = useState<Asking>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const api = useMemo(() => pending ?? newPendingApiClient(), [pending])
 
   useEffect(() => {
     let open = true
@@ -181,6 +191,7 @@ export function Documents({ appointmentId, drafts, dispatch, actions, onSources 
               label={labels.get(f.key) ?? f.key}
               edited={own[f.key]}
               invalid={shownUnfilled.has(f.key) || shownUnconfirmed.has(f.key)}
+              code={coded.has(f.key) ? { api, patientId, disabled: busy } : undefined}
               confirm={
                 coded.has(f.key) && !blank(f)
                   ? { checked: isConfirmed(f), onChange: (v) => setConfirmed((c) => withCode(c, draft.draft_id, f.key, v ? valueOf(draft, f) : undefined)) }
@@ -188,8 +199,8 @@ export function Documents({ appointmentId, drafts, dispatch, actions, onSources 
               }
               onEdit={(value) => {
                 setEdits((e) => ({ ...e, [draft.draft_id]: { ...e[draft.draft_id], [f.key]: value } }))
-                // A code the practitioner typed is theirs: confirmed.
-                if (coded.has(f.key)) setConfirmed((c) => withCode(c, draft.draft_id, f.key, value))
+                // A code the practitioner chose is theirs: confirmed; an emptied field confirms nothing.
+                if (coded.has(f.key)) setConfirmed((c) => withCode(c, draft.draft_id, f.key, value === '' ? undefined : value))
               }}
               onSources={onSources}
             />
@@ -287,6 +298,8 @@ type FieldProps = {
   label: string
   edited?: string
   invalid: boolean
+  // code makes the field a coded one (a diagnosis): the picker with one code in place of the text box.
+  code?: { api: PendingApiClient; patientId: string; disabled: boolean }
   // confirm is the confirmation of a filled coded field (a diagnosis code); absent for any other field.
   confirm?: { checked: boolean; onChange: (checked: boolean) => void }
   onEdit: (value: string) => void
@@ -296,7 +309,7 @@ type FieldProps = {
 // FieldEdit is one field of the draft. Once the practitioner types in it, its sources and its flag no longer
 // describe it, so both go.
 // invalid marks a required field a sign found empty, or a diagnosis code it found unconfirmed.
-function FieldEdit({ field, label, edited, invalid, confirm, onEdit, onSources }: FieldProps) {
+function FieldEdit({ field, label, edited, invalid, code, confirm, onEdit, onSources }: FieldProps) {
   const t = useT()
   const id = useId()
   const value = edited ?? field.value
@@ -304,15 +317,26 @@ function FieldEdit({ field, label, edited, invalid, confirm, onEdit, onSources }
   const missing = edited === undefined && field.missing
   return (
     <div className={missing ? 'draft-field missing' : 'draft-field'}>
-      <label htmlFor={id}>{label}</label>
-      <textarea
-        id={id}
-        rows={2}
-        value={value}
-        aria-invalid={invalid || undefined}
-        aria-describedby={missing ? `${id}-flag` : undefined}
-        onChange={(e) => onEdit(e.target.value)}
-      />
+      {code ? (
+        <div role="group" aria-labelledby={`${id}-label`} aria-invalid={invalid || undefined} aria-describedby={missing ? `${id}-flag` : undefined}>
+          <span id={`${id}-label`} className="label">
+            {label}
+          </span>
+          <CodeEdit value={value} {...code} onEdit={onEdit} />
+        </div>
+      ) : (
+        <>
+          <label htmlFor={id}>{label}</label>
+          <textarea
+            id={id}
+            rows={2}
+            value={value}
+            aria-invalid={invalid || undefined}
+            aria-describedby={missing ? `${id}-flag` : undefined}
+            onChange={(e) => onEdit(e.target.value)}
+          />
+        </>
+      )}
       {confirm && (
         <label className="confirm-code">
           <input type="checkbox" checked={confirm.checked} onChange={(e) => confirm.onChange(e.target.checked)} />
@@ -330,6 +354,44 @@ function FieldEdit({ field, label, edited, invalid, confirm, onEdit, onSources }
         </button>
       )}
     </div>
+  )
+}
+
+type CodeProps = { value: string; api: PendingApiClient; patientId: string; disabled: boolean; onEdit: (code: string) => void }
+
+// CodeEdit is a coded field's one code in the picker (max 1): the code with its name, which the field does not hold,
+// so a drafted code's name is looked up in the list; a code the practitioner chooses brings its own. Choosing
+// replaces the code, removing it empties the field.
+function CodeEdit({ value, api, patientId, disabled, onEdit }: CodeProps) {
+  const { language } = useLanguage()
+  const code = value.trim()
+  const [named, setNamed] = useState<Record<string, string>>({})
+  const known = code === '' || code in named
+  useEffect(() => {
+    if (known) return
+    let open = true
+    void attempt(api.GET('/terminology/diagnoses', { params: { query: { q: code, limit: 5 } } })).then((res) => {
+      const found = res.ok ? res.data.diagnoses.find((c) => c.code === code) : undefined
+      // A code the list does not have, or one whose lookup failed, shows alone.
+      if (open && (found || res.ok)) setNamed((n) => ({ ...n, [code]: found ? names(found, language).local : '' }))
+    })
+    return () => {
+      open = false
+    }
+  }, [api, code, known, language])
+  return (
+    <DiagnosisPicker
+      value={code === '' ? [] : [{ code, text: named[code] ?? '', detail: '', provisional: false }]}
+      onChange={(d) => {
+        const chosen = d[0]?.code ?? ''
+        if (d[0]?.code) setNamed((n) => ({ ...n, [chosen]: d[0].text }))
+        onEdit(chosen)
+      }}
+      patientId={patientId}
+      api={api}
+      disabled={disabled}
+      max={1}
+    />
   )
 }
 
