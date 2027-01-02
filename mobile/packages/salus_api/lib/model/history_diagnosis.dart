@@ -15,14 +15,44 @@ class HistoryDiagnosis {
   HistoryDiagnosis({
     required this.code,
     required this.label,
+    this.text,
+    this.detail,
+    this.provisional,
     required this.confirmed,
   });
 
-  /// ICD-10 (http://hl7.org/fhir/sid/icd-10)
+  /// ICD-10 (http://hl7.org/fhir/sid/icd-10); empty for a diagnosis without a code.
   String code;
 
   /// The field's label in the document's template.
   String label;
+
+  /// The diagnosis's own text
+  ///
+  /// Please note: This property should have been non-nullable! Since the specification file
+  /// does not include a default value (using the "default:" property), however, the generated
+  /// source code must fall back to having a nullable type.
+  /// Consider adding a "default:" property in the specification file to hide this note.
+  ///
+  String? text;
+
+  /// Side, place, size.
+  ///
+  /// Please note: This property should have been non-nullable! Since the specification file
+  /// does not include a default value (using the "default:" property), however, the generated
+  /// source code must fall back to having a nullable type.
+  /// Consider adding a "default:" property in the specification file to hide this note.
+  ///
+  String? detail;
+
+  /// Suspected rather than confirmed; false when absent.
+  ///
+  /// Please note: This property should have been non-nullable! Since the specification file
+  /// does not include a default value (using the "default:" property), however, the generated
+  /// source code must fall back to having a nullable type.
+  /// Consider adding a "default:" property in the specification file to hide this note.
+  ///
+  bool? provisional;
 
   /// Whether its Condition is confirmed.
   bool confirmed;
@@ -33,21 +63,44 @@ class HistoryDiagnosis {
       other is HistoryDiagnosis &&
           other.code == code &&
           other.label == label &&
+          other.text == text &&
+          other.detail == detail &&
+          other.provisional == provisional &&
           other.confirmed == confirmed;
 
   @override
   int get hashCode =>
       // ignore: unnecessary_parenthesis
-      (code.hashCode) + (label.hashCode) + (confirmed.hashCode);
+      (code.hashCode) +
+      (label.hashCode) +
+      (text == null ? 0 : text!.hashCode) +
+      (detail == null ? 0 : detail!.hashCode) +
+      (provisional == null ? 0 : provisional!.hashCode) +
+      (confirmed.hashCode);
 
   @override
   String toString() =>
-      'HistoryDiagnosis[code=$code, label=$label, confirmed=$confirmed]';
+      'HistoryDiagnosis[code=$code, label=$label, text=$text, detail=$detail, provisional=$provisional, confirmed=$confirmed]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
     json[r'code'] = this.code;
     json[r'label'] = this.label;
+    if (this.text != null) {
+      json[r'text'] = this.text;
+    } else {
+      json[r'text'] = null;
+    }
+    if (this.detail != null) {
+      json[r'detail'] = this.detail;
+    } else {
+      json[r'detail'] = null;
+    }
+    if (this.provisional != null) {
+      json[r'provisional'] = this.provisional;
+    } else {
+      json[r'provisional'] = null;
+    }
     json[r'confirmed'] = this.confirmed;
     return json;
   }
@@ -81,6 +134,9 @@ class HistoryDiagnosis {
       return HistoryDiagnosis(
         code: mapValueOfType<String>(json, r'code')!,
         label: mapValueOfType<String>(json, r'label')!,
+        text: mapValueOfType<String>(json, r'text'),
+        detail: mapValueOfType<String>(json, r'detail'),
+        provisional: mapValueOfType<bool>(json, r'provisional'),
         confirmed: mapValueOfType<bool>(json, r'confirmed')!,
       );
     }

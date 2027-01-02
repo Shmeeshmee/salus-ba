@@ -6269,12 +6269,18 @@ export interface components {
         /** @description A filled coded field of a signed document. Shown as a diagnosis only when confirmed; one signed before coded diagnoses were confirmed (SAL-19) is not. Health data. */
         HistoryDiagnosis: {
             /**
-             * @description ICD-10 (http://hl7.org/fhir/sid/icd-10)
+             * @description ICD-10 (http://hl7.org/fhir/sid/icd-10); empty for a diagnosis without a code.
              * @example J06.9
              */
             code: string;
             /** @description The field's label in the document's template. */
             label: string;
+            /** @description The diagnosis's own text */
+            text?: string;
+            /** @description Side, place, size. */
+            detail?: string;
+            /** @description Suspected rather than confirmed; false when absent. */
+            provisional?: boolean;
             /** @description Whether its Condition is confirmed. */
             confirmed: boolean;
         };

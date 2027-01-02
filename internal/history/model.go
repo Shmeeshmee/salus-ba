@@ -57,15 +57,13 @@ type Item struct {
 // diagnosis without a code, which has its Text instead; the field's label as the template named it (a "rule out" field
 // is not a diagnosis); a Detail (side, place, size); whether it is only suspected (Provisional); and whether its
 // Condition is confirmed (one signed before coded diagnoses were confirmed, SAL-19, is not, nor a suspected one).
-// Text, Detail and Provisional are not encoded until api/openapi.yaml's HistoryDiagnosis has them (plan visit-record,
-// package 1.4's integration note): then their tags become text, detail and provisional, each omitempty.
 type Diagnosis struct {
 	Code        string `json:"code"`
 	Label       string `json:"label"`
-	Text        string `json:"-"`
-	Detail      string `json:"-"`
+	Text        string `json:"text,omitempty"`
+	Detail      string `json:"detail,omitempty"`
 	Confirmed   bool   `json:"confirmed"`
-	Provisional bool   `json:"-"`
+	Provisional bool   `json:"provisional,omitempty"`
 }
 
 // Page is one page of a history, newest first, with the cursor of the next page (api/openapi.yaml HistoryPage);

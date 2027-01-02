@@ -12304,8 +12304,11 @@ components:
         A filled coded field of a signed document. Shown as a diagnosis only when confirmed; one signed before coded
         diagnoses were confirmed (SAL-19) is not. Health data.
       properties:
-        code: {type: string, description: "ICD-10 (http://hl7.org/fhir/sid/icd-10)", examples: ["J06.9"]}
+        code: {type: string, description: "ICD-10 (http://hl7.org/fhir/sid/icd-10); empty for a diagnosis without a code.", examples: ["J06.9"]}
         label: {type: string, description: The field's label in the document's template.}
+        text: {type: string, description: The diagnosis's own text, for one without a code.}
+        detail: {type: string, description: "Side, place, size."}
+        provisional: {type: boolean, description: Suspected rather than confirmed; false when absent.}
         confirmed: {type: boolean, description: Whether its Condition is confirmed.}
     HistoryPage:
       type: object

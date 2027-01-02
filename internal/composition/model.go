@@ -85,7 +85,7 @@ func (f Field) invalidField() string {
 	switch {
 	case strings.TrimSpace(f.Key) == "":
 		return "key"
-	case f.Missing == (strings.TrimSpace(f.Value) != ""):
+	case f.Missing == (strings.TrimSpace(f.Value) != "" || len(f.Diagnoses) > 0):
 		return "value"
 	case f.Missing && len(f.SourceSegmentIDs) > 0:
 		return "source_segment_ids"
