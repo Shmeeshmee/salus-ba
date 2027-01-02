@@ -3,6 +3,7 @@ package condition_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -52,6 +53,29 @@ func (f *fakeReadRepo) Confirmed(ctx context.Context, org, practitionerID string
 		}
 	}
 	return out, nil
+}
+
+// Recent gives the held Condition's code when it is the role's at the clinic org and counts (confirmed or provisional).
+func (f *fakeReadRepo) Recent(ctx context.Context, org, role string, limit int) ([]string, error) {
+	if ctx.Value(txKey{}) == nil || f.scope != "clinic "+org {
+		return nil, errors.New("read outside the clinic's scope or transaction")
+	}
+	f.asked = append(f.asked, role)
+	if f.c.OrganizationID != org || f.c.PractitionerRoleID != role || f.c.VerificationStatus == condition.VerificationUnconfirmed || limit < 1 {
+		return []string{}, nil
+	}
+	return []string{f.c.Code}, nil
+}
+
+// OfEncounters gives the held Condition when its encounter is asked for at its clinic org.
+func (f *fakeReadRepo) OfEncounters(ctx context.Context, org string, encounterIDs []string) ([]condition.Condition, error) {
+	if ctx.Value(txKey{}) == nil || f.scope != "clinic "+org {
+		return nil, errors.New("read outside the clinic's scope or transaction")
+	}
+	if f.c.OrganizationID != org || !slices.Contains(encounterIDs, f.c.EncounterID) {
+		return []condition.Condition{}, nil
+	}
+	return []condition.Condition{f.c}, nil
 }
 
 func (f *fakeReadRepo) ByID(_ context.Context, id string) (condition.Condition, error) {
@@ -190,5 +214,70 @@ func TestConfirmed_GivesTheConfirmedFieldsOfTheDocuments(t *testing.T) {
 		if got, err := svc.Confirmed(t.Context(), caller, []string{c.DocumentID}); err != nil || len(got) != 0 {
 			t.Errorf("%+v: %v, %v; want none", caller, got, err)
 		}
+	}
+}
+
+// notPractitioners are the callers Recent and OfEncounters give nothing: a patient, the clinic's admin, its
+// reception, and an account of a clinic that is no practitioner.
+var notPractitioners = []appointment.Caller{
+	thePatient, {AccountID: account, OrganizationID: clinic, Admin: true},
+	{AccountID: account, OrganizationID: clinic, PractitionerID: unrelated, Reception: true}, {AccountID: account, OrganizationID: clinic},
+}
+
+// Recent gives the codes the caller's role recorded at their clinic, read in its scope and unaudited (codes only);
+// nothing for anyone but a practitioner of a clinic.
+func TestRecent_GivesTheRolesCodes(t *testing.T) {
+	t.Parallel()
+	c := valid()
+	c.VerificationStatus = condition.VerificationProvisional
+	repo := &fakeReadRepo{c: c}
+	audit := &fakeAudit{}
+	svc := condition.NewReads(condition.ReadPorts{Repo: repo, Encounters: fakeEncounters{}, Audit: audit, Tx: fakeTx{}})
+	got, err := svc.Recent(t.Context(), practitioner, role, 10)
+	if err != nil || !slices.Equal(got, []string{"J06.9"}) || len(audit.events) != 0 {
+		t.Errorf("Recent = %v, %v, audited %v; want J06.9 unaudited", got, err, audit.events)
+	}
+	if got, err := svc.Recent(t.Context(), practitioner, unrelated, 10); err != nil || len(got) != 0 {
+		t.Errorf("another role: %v, %v", got, err)
+	}
+	repo.asked = nil
+	for _, caller := range append(notPractitioners, practitioner) {
+		limit := 10
+		if caller == practitioner {
+			limit = 0
+		}
+		if got, err := svc.Recent(t.Context(), caller, role, limit); err != nil || got == nil || len(got) != 0 {
+			t.Errorf("%+v, limit %d: %v, %v; want none", caller, limit, got, err)
+		}
+	}
+	if len(repo.asked) != 0 {
+		t.Errorf("the repository was asked for %v", repo.asked)
+	}
+}
+
+// OfEncounters gives the clinic's Conditions of the encounters, uncoded and provisional ones with their text and
+// detail, each audited as the practitioner's read; nothing, and nothing audited, for anyone else or no encounter.
+func TestOfEncounters_GivesAndAuditsTheClinicsConditions(t *testing.T) {
+	t.Parallel()
+	c := valid()
+	c.ID, c.Code, c.Text, c.Detail, c.VerificationStatus = condID, "", "Placeholder diagnosis text", "Placeholder detail", condition.VerificationProvisional
+	audit := &fakeAudit{}
+	svc := condition.NewReads(condition.ReadPorts{Repo: &fakeReadRepo{c: c}, Encounters: fakeEncounters{}, Audit: audit, Tx: fakeTx{}})
+	got, err := svc.OfEncounters(t.Context(), practitioner, []string{c.EncounterID})
+	if err != nil || len(got) != 1 || got[0] != c {
+		t.Fatalf("OfEncounters = %+v, %v; want the Condition", got, err)
+	}
+	if len(audit.events) != 1 || audit.events[0].EntityReference != "Condition/"+condID || audit.events[0].OrganizationID != clinic ||
+		audit.events[0].AgentAccountID != account || audit.events[0].Outcome != auditevent.OutcomeSuccess || audit.events[0].Action != auditevent.ActionRead {
+		t.Errorf("audit = %+v, want the read of the Condition", audit.events)
+	}
+	audit.events = nil
+	for _, caller := range notPractitioners {
+		if got, err := svc.OfEncounters(t.Context(), caller, []string{c.EncounterID}); err != nil || len(got) != 0 {
+			t.Errorf("%+v: %v, %v; want none", caller, got, err)
+		}
+	}
+	if got, err := svc.OfEncounters(t.Context(), practitioner, nil); err != nil || len(got) != 0 || len(audit.events) != 0 {
+		t.Errorf("no encounter: %v, %v, audited %v", got, err, audit.events)
 	}
 }

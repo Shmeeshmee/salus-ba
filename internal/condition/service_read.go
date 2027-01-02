@@ -159,3 +159,80 @@ func (s *Reads) Confirmed(ctx context.Context, c appointment.Caller, documentIDs
 	}
 	return out, nil
 }
+
+// maxRecent is the most recent codes Recent returns.
+const maxRecent = 50
+
+// Recent returns the codes the practitioner role recorded at the caller's clinic, confirmed or provisional, most
+// recently used first, at most limit (50 at most): the diagnoses a practitioner picks from before typing (plan
+// visit-record, GET /me/diagnoses). role is the caller's own role at their clinic, resolved by the caller's service
+// from who is signed in. Codes only, with no patient, document or date: unaudited. None for anyone but a practitioner
+// of a clinic.
+func (s *Reads) Recent(ctx context.Context, c appointment.Caller, role string, limit int) ([]string, error) {
+	if !practitioner(c) || limit <= 0 {
+		return []string{}, nil
+	}
+	var out []string
+	err := s.p.Tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.p.Repo.SetClinic(ctx, c.OrganizationID); err != nil {
+			return err
+		}
+		var err error
+		out, err = s.p.Repo.Recent(ctx, c.OrganizationID, role, limit)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("condition: recent: %w", err)
+	}
+	return out, nil
+}
+
+// OfEncounters returns the caller's clinic's confirmed and provisional Conditions of the encounters, newest first,
+// the main one of a field first: a patient's earlier diagnoses at the clinic, for a practitioner's history view,
+// which has applied access.HistoryVisit to the encounters (history.Service.EarlierDiagnoses). A shared visit of
+// another clinic gives none. Each Condition returned is audited as the caller's read in the transaction. None for
+// anyone but a practitioner of a clinic.
+func (s *Reads) OfEncounters(ctx context.Context, c appointment.Caller, encounterIDs []string) ([]Condition, error) {
+	if !practitioner(c) || len(encounterIDs) == 0 {
+		return []Condition{}, nil
+	}
+	var out []Condition
+	err := s.p.Tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.p.Repo.SetClinic(ctx, c.OrganizationID); err != nil {
+			return err
+		}
+		var err error
+		if out, err = s.p.Repo.OfEncounters(ctx, c.OrganizationID, encounterIDs); err != nil {
+			return err
+		}
+		for _, cond := range out {
+			if err := s.p.Audit.Record(ctx, readEvent(c, cond.ID)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("condition: of encounters: %w", err)
+	}
+	return out, nil
+}
+
+// practitioner reports whether c is a practitioner of a clinic (not its admin or its reception).
+func practitioner(c appointment.Caller) bool {
+	return c.OrganizationID != "" && c.PractitionerID != "" && !c.Admin && !c.Reception
+}
+
+// readEvent is the AuditEvent of the practitioner c's read of the Condition id at their clinic, for treatment.
+func readEvent(c appointment.Caller, id string) auditevent.AuditEvent {
+	return auditevent.AuditEvent{
+		Type:            auditevent.Coding{System: auditevent.SystemAuditEventType, Code: auditevent.CodeRest},
+		Subtype:         auditevent.Coding{System: auditevent.SystemRestfulInteraction, Code: auditevent.CodeRead},
+		Purpose:         auditevent.Coding{System: auditevent.SystemActReason, Code: auditevent.CodeTREAT},
+		Action:          auditevent.ActionRead,
+		Outcome:         auditevent.OutcomeSuccess,
+		AgentAccountID:  c.AccountID,
+		OrganizationID:  c.OrganizationID,
+		EntityReference: "Condition/" + id,
+	}
+}

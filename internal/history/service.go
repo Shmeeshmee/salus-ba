@@ -62,9 +62,11 @@ type Questionnaires interface {
 }
 
 // Conditions gives the coded fields (key and code) of the signed documents whose Condition is confirmed, by document:
-// the caller's clinic's own, and a shared visit's (condition.Reads). Part of the documents, which are audited.
+// the caller's clinic's own, and a shared visit's. Part of the documents, which are audited. And the caller's clinic's
+// confirmed and suspected Conditions of the visits, each audited as read (condition.Reads).
 type Conditions interface {
 	Confirmed(ctx context.Context, c appointment.Caller, documentIDs []string) (map[string][]condition.FieldCode, error)
+	OfEncounters(ctx context.Context, c appointment.Caller, encounterIDs []string) ([]condition.Condition, error)
 }
 
 // ScopeClinics gives the names of the clinics a clinic's scope shows (organization.Service).

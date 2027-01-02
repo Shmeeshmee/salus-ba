@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Shmeeshmee/salus/pkg/fhir"
 	"github.com/Shmeeshmee/salus/pkg/pseudonym"
@@ -27,7 +29,7 @@ type Service struct {
 func NewService(repo Repository) *Service { return &Service{repo: repo} }
 
 // Record writes the Conditions of a signed document in the transaction in ctx, each with a new id when it has
-// none; ErrInvalid, and nothing written, when one is not a Condition the model takes.
+// none and rank 1 when it has no rank; ErrInvalid, and nothing written, when one is not a Condition the model takes.
 func (s *Service) Record(ctx context.Context, cs []Condition) error {
 	if len(cs) == 0 {
 		return nil
@@ -36,6 +38,9 @@ func (s *Service) Record(ctx context.Context, cs []Condition) error {
 	for i := range cs {
 		if cs[i].ID == "" {
 			cs[i].ID = newID()
+		}
+		if cs[i].Rank == 0 {
+			cs[i].Rank = 1
 		}
 		if !valid(cs[i]) {
 			return ErrInvalid
@@ -53,8 +58,21 @@ func valid(c Condition) bool {
 			return false
 		}
 	}
-	return icd10.MatchString(c.Code) && c.FieldKey != "" && !c.RecordedAt.IsZero() &&
-		(c.VerificationStatus == VerificationConfirmed || c.VerificationStatus == VerificationUnconfirmed)
+	return (icd10.MatchString(c.Code) || c.Code == "" && c.Text != "") && text(c.Text, maxText) && text(c.Detail, maxDetail) &&
+		c.FieldKey != "" && !c.RecordedAt.IsZero() && c.Rank >= 1 && slices.Contains(statuses, c.VerificationStatus)
+}
+
+// The longest text and detail a Condition takes, in characters (the condition table's checks).
+const (
+	maxText   = 500
+	maxDetail = 1000
+)
+
+var statuses = []string{VerificationConfirmed, VerificationProvisional, VerificationUnconfirmed}
+
+// text reports whether s is empty or trimmed and at most limit characters long.
+func text(s string, limit int) bool {
+	return s == strings.TrimSpace(s) && utf8.ValidString(s) && utf8.RuneCountInString(s) <= limit
 }
 
 // Recorded returns a clinic's confirmed Conditions recorded in [from, to), oldest first, each patient as
