@@ -51,6 +51,9 @@ type Repository interface {
 	SignedOf(ctx context.Context, encounterIDs []string, p keyset.Page) ([]Draft, error)
 	// Sign stores d's fields, status final and signature, at at, as the version after d.VersionID.
 	Sign(ctx context.Context, d Draft, at time.Time) (Draft, error)
+	// VisitReportSigned tells whether the encounter has a signed visit report (a final draft of a visit-report
+	// template); an id that is not a UUID has none.
+	VisitReportSigned(ctx context.Context, encounterID string) (bool, error)
 	// VisitReport returns the clinic org's active visit report template with its translations, or
 	// ErrTemplateNotFound.
 	VisitReport(ctx context.Context, org string) (Template, error)

@@ -54,3 +54,19 @@ func (r *fakeRepository) SaveFields(ctx context.Context, d composition.Draft, at
 	r.drafts[d.ID] = cur
 	return cur, nil
 }
+
+// VisitReportSigned tells whether a final draft of the encounter is of the clinic's visit report template.
+func (r *fakeRepository) VisitReportSigned(ctx context.Context, encounterID string) (bool, error) {
+	if err := r.check(ctx); err != nil {
+		return false, err
+	}
+	for _, d := range r.drafts {
+		if d.EncounterID != encounterID || d.Status != composition.StatusFinal {
+			continue
+		}
+		if t, err := r.VisitReport(ctx, r.scope); err == nil && t.ID == d.TemplateID {
+			return true, nil
+		}
+	}
+	return false, nil
+}

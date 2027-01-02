@@ -61,6 +61,7 @@ func TestStartVisit_RepeatGivesTheSameEncounter(t *testing.T) {
 	checkEvents(t, "StartVisit twice", f.audit,
 		event(pract, auditevent.CodeCreate, first.ID, auditevent.OutcomeSuccess), event(pract, auditevent.CodeRead, first.ID, auditevent.OutcomeSuccess))
 
+	f.reports.signed[first.ID] = true
 	if _, err := f.svc.FinishVisit(t.Context(), pract, apptA); err != nil {
 		t.Fatal(err)
 	}
@@ -75,14 +76,16 @@ func TestStartVisit_RepeatGivesTheSameEncounter(t *testing.T) {
 	}
 }
 
-// Finishing ends the encounter now, audited as the practitioner's update, and records the appointment's outcome as the
-// video path does: fulfilled, the patient having come. A repeat gives the finished encounter and records nothing more.
+// Finishing with the visit report signed ends the encounter now, audited as the practitioner's update, and records the
+// appointment's outcome as the video path does: fulfilled, the patient having come. A repeat gives the finished
+// encounter and records nothing more.
 func TestFinishVisit_FinishesTheEncounterAndRecordsTheOutcome(t *testing.T) {
 	f := inPerson(appointment.StatusArrived, true)
 	started, err := f.svc.StartVisit(t.Context(), pract, apptA)
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.reports.signed[started.ID] = true
 	f.audit.events = nil
 	got, err := f.svc.FinishVisit(t.Context(), pract, apptA)
 	if err != nil || got.ID != started.ID || got.Status != encounter.StatusFinished || !got.PeriodEnd.Equal(now) || got.VersionID != 2 ||

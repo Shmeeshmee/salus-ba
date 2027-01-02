@@ -158,3 +158,10 @@ UPDATE document_draft
 SET fields = @fields, updated_at = @at, version_id = version_id + 1
 WHERE id = @id AND version_id = @version_id AND status = 'preliminary'
 RETURNING id;
+
+-- name: VisitReportSigned :one
+-- Whether the encounter has a signed visit report: a final document of a visit-report template (plan visit-close).
+SELECT EXISTS (SELECT 1
+               FROM document_draft d
+               JOIN document_template t ON t.id = d.template_id
+               WHERE d.encounter_id = @encounter_id AND d.status = 'final' AND t.kind = 'visit-report') AS signed;

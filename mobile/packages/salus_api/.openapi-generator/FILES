@@ -98,6 +98,7 @@ lib/model/clinic_profile_translation.dart
 lib/model/clinic_setup.dart
 lib/model/clinic_waitlist.dart
 lib/model/clinic_waitlist_entry.dart
+lib/model/close_visit_request.dart
 lib/model/command_error.dart
 lib/model/command_error_message.dart
 lib/model/confirm_request.dart

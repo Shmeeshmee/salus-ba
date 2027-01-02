@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/Shmeeshmee/salus/internal/appointment"
 	"github.com/Shmeeshmee/salus/internal/auditevent"
@@ -73,16 +75,52 @@ func (s *Service) startVisit(ctx context.Context, c appointment.Caller, appointm
 }
 
 // FinishVisit finishes the in-person visit of the appointment id now, audited as the practitioner's update, and records
-// the appointment's outcome as the video path does (fulfilled: the patient came). Only the appointment's practitioner;
-// the finish needs no active consent, so that a visit started before a revocation can still be closed. Idempotent: a
-// finished encounter is given back unchanged (audited as a read) and nothing more is recorded. Refusals, audited
-// without an entity: ErrForbidden, ErrNotFound, ErrNotInPerson, ErrNotStarted.
+// the appointment's outcome as the video path does (fulfilled: the patient came). Only the appointment's practitioner,
+// once its visit report is signed (plan visit-close, decision 1); the finish needs no active consent, so that a visit
+// started before a revocation can still be closed. Idempotent: a finished encounter is given back unchanged (audited as
+// a read) and nothing more is recorded. Refusals, audited without an entity: ErrForbidden, ErrNotFound, ErrNotInPerson,
+// ErrNotStarted, ErrReportRequired.
 func (s *Service) FinishVisit(ctx context.Context, c appointment.Caller, appointmentID string) (Encounter, error) {
+	return s.end(ctx, c, appointmentID, "finish visit", nil, func(ctx context.Context, e Encounter) (Encounter, bool, error) {
+		signed, err := s.Reports.VisitReportSigned(ctx, e.ID)
+		switch {
+		case err != nil:
+			return Encounter{}, false, err
+		case !signed:
+			return Encounter{}, false, ErrReportRequired
+		}
+		return s.Repo.Finish(ctx, appointmentID, s.Clock.Now())
+	})
+}
+
+// CloseVisit finishes the in-person visit of the appointment id now without its signed report, with the reason and,
+// for other, its note of 1 to MaxClosedNote characters (trimmed), as FinishVisit does otherwise (plan visit-close,
+// decision 2): audited, the appointment fulfilled, idempotent (a finished visit keeps what it has, reason or none).
+// The report can still be signed after. Refusals, audited without an entity: ErrForbidden, ErrNotFound, ErrNotInPerson,
+// then ErrInvalidReason, ErrNotStarted.
+func (s *Service) CloseVisit(ctx context.Context, c appointment.Caller, appointmentID string, reason ClosedReason, note string) (Encounter, error) {
+	note = strings.TrimSpace(note)
+	invalid := ErrInvalidReason
+	switch n := utf8.RuneCountInString(note); {
+	case reason == ClosedPatientLeft && n == 0, reason == ClosedOther && n >= 1 && n <= MaxClosedNote:
+		invalid = nil
+	}
+	return s.end(ctx, c, appointmentID, "close visit", invalid, func(ctx context.Context, _ Encounter) (Encounter, bool, error) {
+		return s.Repo.Close(ctx, appointmentID, s.Clock.Now(), reason, note)
+	})
+}
+
+// finisher finishes the in-progress, locked encounter e of a visit, and gives it and whether it changed, or a refusal.
+type finisher func(ctx context.Context, e Encounter) (Encounter, bool, error)
+
+// end ends the in-person visit of the appointment id with finish in a transaction, unless the caller may not or
+// invalid refuses it; op names the operation in an error.
+func (s *Service) end(ctx context.Context, c appointment.Caller, appointmentID, op string, invalid error, finish finisher) (Encounter, error) {
 	var out Encounter
 	var refused error
 	err := s.Tx.WithTx(ctx, func(ctx context.Context) error {
 		var err error
-		out, err = s.finishVisit(ctx, c, appointmentID)
+		out, err = s.endVisit(ctx, c, appointmentID, invalid, finish)
 		if refused = refusal(err); refused != nil {
 			return s.record(ctx, c, auditevent.CodeUpdate, "", auditevent.OutcomeMinorFailure)
 		}
@@ -90,33 +128,33 @@ func (s *Service) FinishVisit(ctx context.Context, c appointment.Caller, appoint
 	})
 	switch {
 	case err != nil:
-		return Encounter{}, fmt.Errorf("encounter: finish visit: %w", err)
+		return Encounter{}, fmt.Errorf("encounter: %s: %w", op, err)
 	case refused != nil:
 		return Encounter{}, refused
 	}
 	return out, nil
 }
 
-// finishVisit is FinishVisit in its transaction, audited but for a refusal.
-func (s *Service) finishVisit(ctx context.Context, c appointment.Caller, appointmentID string) (Encounter, error) {
+// endVisit is end in its transaction, audited but for a refusal. The encounter stays locked from its read to the
+// commit, so that a finish and a close at once give one result: the second finds it finished.
+func (s *Service) endVisit(ctx context.Context, c appointment.Caller, appointmentID string, invalid error, finish finisher) (Encounter, error) {
 	_, existing, err := s.visit(ctx, c, appointmentID, false)
 	switch {
 	case err != nil:
 		return Encounter{}, err
+	case invalid != nil: // only the visit's practitioner learns that the request was invalid
+		return Encounter{}, invalid
 	case existing.ID == "":
 		return Encounter{}, ErrNotStarted
 	case existing.Status == StatusFinished:
 		return existing, s.record(ctx, c, auditevent.CodeRead, existing.ID, auditevent.OutcomeSuccess)
 	}
-	e, changed, err := s.Repo.Finish(ctx, appointmentID, s.Clock.Now())
+	e, changed, err := finish(ctx, existing)
 	switch {
 	case err != nil:
 		return Encounter{}, err
-	case !changed: // finished concurrently
-		if e, err = s.existing(ctx, appointmentID); err != nil {
-			return Encounter{}, err
-		}
-		return e, s.record(ctx, c, auditevent.CodeRead, e.ID, auditevent.OutcomeSuccess)
+	case !changed:
+		return Encounter{}, errors.New("the locked encounter did not change")
 	}
 	if err := s.record(ctx, c, auditevent.CodeUpdate, e.ID, auditevent.OutcomeSuccess); err != nil {
 		return Encounter{}, err
@@ -125,8 +163,8 @@ func (s *Service) finishVisit(ctx context.Context, c appointment.Caller, appoint
 }
 
 // visit scopes the transaction in ctx to the caller's clinic and gives the caller's attendance of the in-person
-// appointment id and its encounter (none: a zero ID), when the caller is its practitioner, with the patient's active
-// consent when consent is asked.
+// appointment id and its encounter with its reason (none: a zero ID), locked until the transaction ends, when the
+// caller is its practitioner, with the patient's active consent when consent is asked.
 func (s *Service) visit(ctx context.Context, c appointment.Caller, id string, consent bool) (appointment.Attendance, Encounter, error) {
 	if c.OrganizationID == "" || c.Reception {
 		return appointment.Attendance{}, Encounter{}, ErrForbidden
@@ -147,11 +185,25 @@ func (s *Service) visit(ctx context.Context, c appointment.Caller, id string, co
 	case att.Appointment.Mode != schedule.ModeInPerson:
 		return appointment.Attendance{}, Encounter{}, ErrNotInPerson
 	}
-	e, err := s.existing(ctx, id)
+	e, err := s.Repo.Visit(ctx, id)
 	if errors.Is(err, ErrNotFound) {
 		err = nil
 	}
 	return att, e, err
+}
+
+// VisitState tells whether the visit of the appointment id was started (it has an encounter), read in the caller's
+// transaction and scope, unaudited: for the appointment's status rule (plan visit-close, decision 5), which decides and
+// audits itself.
+func (s *Service) VisitState(ctx context.Context, appointmentID string) (appointment.VisitState, error) {
+	_, err := s.existing(ctx, appointmentID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return appointment.VisitState{}, nil
+	case err != nil:
+		return appointment.VisitState{}, fmt.Errorf("encounter: visit state: %w", err)
+	}
+	return appointment.VisitState{Started: true}, nil
 }
 
 // existing gives the appointment's encounter the scope shows, or ErrNotFound.
@@ -166,9 +218,12 @@ func (s *Service) existing(ctx context.Context, appointmentID string) (Encounter
 	return found[0], nil
 }
 
-// refusal gives err when it is a refusal of a visit's start or finish, else nil.
+// refusal gives err when it is a refusal of a visit's start, finish or close, else nil.
 func refusal(err error) error {
-	for _, r := range []error{ErrForbidden, ErrNotFound, ErrConsentRequired, ErrNotInPerson, ErrNotArrived, ErrAppointmentClosed, ErrNotStarted} {
+	for _, r := range []error{
+		ErrForbidden, ErrNotFound, ErrConsentRequired, ErrNotInPerson, ErrNotArrived, ErrAppointmentClosed, ErrNotStarted,
+		ErrReportRequired, ErrInvalidReason,
+	} {
 		if errors.Is(err, r) {
 			return r
 		}

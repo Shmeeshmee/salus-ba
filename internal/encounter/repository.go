@@ -21,6 +21,12 @@ type Repository interface {
 	// Finish finishes the appointment's encounter at at when it is in progress, and returns it and whether
 	// it changed; nothing when there is none or it is finished.
 	Finish(ctx context.Context, appointmentID string, at time.Time) (Encounter, bool, error)
+	// Close is Finish for an in-person visit closed without its signed report, storing the reason and the note
+	// ("" for none) with it.
+	Close(ctx context.Context, appointmentID string, at time.Time, reason ClosedReason, note string) (Encounter, bool, error)
+	// Visit returns the appointment's encounter with its reason, locked against another finish or close until the
+	// transaction ends, or ErrNotFound.
+	Visit(ctx context.Context, appointmentID string) (Encounter, error)
 	// ByID returns the encounter, or ErrNotFound (also outside the scope, or for an id that is not a UUID).
 	ByID(ctx context.Context, id string) (Encounter, error)
 	// Organization returns the clinic of the encounter id whatever the scope (encounter_organization), and

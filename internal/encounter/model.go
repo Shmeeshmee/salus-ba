@@ -40,8 +40,25 @@ type Encounter struct {
 	PractitionerRoleID string // Encounter.participant.individual
 	Status             Status
 	Class              Class // VR for a video consultation, AMB for an in-person visit
-	VersionID          int32 // meta.versionId
+	// ClosedReason and ClosedNote say why an in-person visit was finished without its signed report (plan visit-close):
+	// set only by the visit's own reads and writes (Repository.Visit, Finish, Close), for its practitioner; every
+	// other read leaves them empty, so that the desk, the patient and another clinic never receive them (decision 4).
+	ClosedReason ClosedReason
+	ClosedNote   string
+	VersionID    int32 // meta.versionId
 }
+
+// ClosedReason is why an in-person visit was closed without a signed visit report (plan visit-close, decision 2).
+type ClosedReason string
+
+// The reasons.
+const (
+	ClosedPatientLeft ClosedReason = "patient_left"
+	ClosedOther       ClosedReason = "other" // with a note of 1 to MaxClosedNote characters
+)
+
+// MaxClosedNote is the longest note of the reason other, in characters.
+const MaxClosedNote = 200
 
 // Visit is an encounter in a practitioner's view of the patient's history (ADR 0014): Shared marks another
 // clinic's visit the patient shared with the practitioner's clinic.

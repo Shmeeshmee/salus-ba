@@ -787,6 +787,8 @@ type Encounter struct {
 	VersionID          int32
 	Status             string
 	Class              string
+	ClosedReason       pgtype.Text
+	ClosedNote         pgtype.Text
 }
 
 type HistoryConsent struct {

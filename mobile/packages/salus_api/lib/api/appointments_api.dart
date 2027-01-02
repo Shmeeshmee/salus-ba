@@ -350,6 +350,95 @@ class AppointmentsApi {
     return null;
   }
 
+  /// Close an in-person visit without a report
+  ///
+  /// Finishes the in-person visit's encounter without a signed visit report, with a reason: `patient_left`, or `other` with a note of 1 to 200 characters (trimmed). The appointment is marked fulfilled, as a finish does. The report can still be signed after; the reason stays. Repeating it, or a finish after it, returns the finished encounter unchanged. For the appointment's practitioner. Plan visit-close, package 1.1. Audited, also when refused.
+  ///
+  /// Note: This method returns the HTTP [Response].
+  ///
+  /// Parameters:
+  ///
+  /// * [String] id (required):
+  ///
+  /// * [CloseVisitRequest] closeVisitRequest (required):
+  ///
+  /// * [String] xSalusCSRF:
+  ///   Sent as `1` by the web app on every write. Required with the session cookie on POST, PUT, PATCH and DELETE (403 `csrf` without it). On the login steps it asks for the session in the cookie instead of the body.
+  Future<Response> closeVisitWithHttpInfo(
+    String id,
+    CloseVisitRequest closeVisitRequest, {
+    String? xSalusCSRF,
+    Future<void>? abortTrigger,
+  }) async {
+    // ignore: prefer_const_declarations
+    final path =
+        r'/clinic/appointments/{id}/visit/close'.replaceAll('{id}', id);
+
+    // ignore: prefer_final_locals
+    Object? postBody = closeVisitRequest;
+
+    final queryParams = <QueryParam>[];
+    final headerParams = <String, String>{};
+    final formParams = <String, String>{};
+
+    if (xSalusCSRF != null) {
+      headerParams[r'X-Salus-CSRF'] = parameterToString(xSalusCSRF);
+    }
+
+    const contentTypes = <String>['application/json'];
+
+    return apiClient.invokeAPI(
+      path,
+      'POST',
+      queryParams,
+      postBody,
+      headerParams,
+      formParams,
+      contentTypes.isEmpty ? null : contentTypes.first,
+      abortTrigger: abortTrigger,
+    );
+  }
+
+  /// Close an in-person visit without a report
+  ///
+  /// Finishes the in-person visit's encounter without a signed visit report, with a reason: `patient_left`, or `other` with a note of 1 to 200 characters (trimmed). The appointment is marked fulfilled, as a finish does. The report can still be signed after; the reason stays. Repeating it, or a finish after it, returns the finished encounter unchanged. For the appointment's practitioner. Plan visit-close, package 1.1. Audited, also when refused.
+  ///
+  /// Parameters:
+  ///
+  /// * [String] id (required):
+  ///
+  /// * [CloseVisitRequest] closeVisitRequest (required):
+  ///
+  /// * [String] xSalusCSRF:
+  ///   Sent as `1` by the web app on every write. Required with the session cookie on POST, PUT, PATCH and DELETE (403 `csrf` without it). On the login steps it asks for the session in the cookie instead of the body.
+  Future<VisitEncounter?> closeVisit(
+    String id,
+    CloseVisitRequest closeVisitRequest, {
+    String? xSalusCSRF,
+    Future<void>? abortTrigger,
+  }) async {
+    final response = await closeVisitWithHttpInfo(
+      id,
+      closeVisitRequest,
+      xSalusCSRF: xSalusCSRF,
+      abortTrigger: abortTrigger,
+    );
+    if (response.statusCode >= HttpStatus.badRequest) {
+      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
+    }
+    // When a remote server returns no body with a status of 204, we shall not decode it.
+    // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
+    // FormatException when trying to decode an empty string.
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'VisitEncounter',
+      ) as VisitEncounter;
+    }
+    return null;
+  }
+
   /// The patient confirms they will come
   ///
   /// The patient's own appointment, while booked and ahead; confirming again answers the same. Recorded in its history (`via` `app`). Not cached. Audited, also when refused.
@@ -433,7 +522,7 @@ class AppointmentsApi {
 
   /// Finish an in-person visit
   ///
-  /// Finishes the in-person visit's encounter and marks the appointment fulfilled. Repeating it returns the finished encounter. For the appointment's practitioner. Built in package 1.1 of plan visit-record. Audited, also when refused.
+  /// Finishes the in-person visit's encounter and marks the appointment fulfilled, once its visit report is signed; without one, close it with a reason (POST .../visit/close). Repeating it returns the finished encounter, as a close left it. For the appointment's practitioner. Built in package 1.1 of plan visit-record, the report's rule in plan visit-close. Audited, also when refused.
   ///
   /// Note: This method returns the HTTP [Response].
   ///
@@ -479,7 +568,7 @@ class AppointmentsApi {
 
   /// Finish an in-person visit
   ///
-  /// Finishes the in-person visit's encounter and marks the appointment fulfilled. Repeating it returns the finished encounter. For the appointment's practitioner. Built in package 1.1 of plan visit-record. Audited, also when refused.
+  /// Finishes the in-person visit's encounter and marks the appointment fulfilled, once its visit report is signed; without one, close it with a reason (POST .../visit/close). Repeating it returns the finished encounter, as a close left it. For the appointment's practitioner. Built in package 1.1 of plan visit-record, the report's rule in plan visit-close. Audited, also when refused.
   ///
   /// Parameters:
   ///

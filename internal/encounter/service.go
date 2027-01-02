@@ -50,6 +50,12 @@ type Roles interface {
 	OfPractitioner(ctx context.Context, org, practitionerID string) (practitionerrole.PractitionerRole, error)
 }
 
+// Reports says whether an encounter has a signed visit report (composition.Service), in the caller's transaction and
+// scope, unaudited: the finish of an in-person visit (plan visit-close, decision 1).
+type Reports interface {
+	VisitReportSigned(ctx context.Context, encounterID string) (bool, error)
+}
+
 // Ports are the Service's dependencies. Consents, Visits and Roles serve the history only (service_history.go).
 type Ports struct {
 	Repo         Repository
@@ -60,6 +66,8 @@ type Ports struct {
 	Consents     Consents
 	Visits       Visits
 	Roles        Roles
+	// Reports serves the in-person visit's finish only (service_visit.go): needed only by the api's Service.
+	Reports Reports
 }
 
 // Service holds the encounter rules (SPEC.md §2 "Encounter", "Ending", "Outcome").

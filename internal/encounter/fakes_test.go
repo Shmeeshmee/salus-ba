@@ -80,13 +80,17 @@ func inTx(ctx context.Context) error {
 // fakeRepository holds the encounters and shows them as row-level security does: the patient's own, or the
 // clinic's.
 type fakeRepository struct {
-	err        error
+	err error
+	// closed holds each closed visit's reason and note by appointment, apart from encounters as the table's columns
+	// are from the reads that leave them out: only Visit and Close give them back.
+	closed     map[string][2]string
 	history    historyAsk
 	patient    string
 	clinic     string
 	encounters []encounter.Encounter
 	searched   []encounter.Filter
 	shared     []string // another clinic's finished encounters the clinic's scope shows (encounter_shared)
+	locked     int      // how many times Visit was asked
 }
 
 // historyAsk is what PatientHistory was last asked.
@@ -146,6 +150,52 @@ func (r *fakeRepository) Finish(ctx context.Context, appointmentID string, at ti
 		}
 	}
 	return encounter.Encounter{}, false, nil
+}
+
+func (r *fakeRepository) Close(ctx context.Context, appointmentID string, at time.Time, reason encounter.ClosedReason, note string) (encounter.Encounter, bool, error) {
+	e, changed, err := r.Finish(ctx, appointmentID, at)
+	if err != nil || !changed {
+		return e, changed, err
+	}
+	if r.closed == nil {
+		r.closed = map[string][2]string{}
+	}
+	r.closed[appointmentID] = [2]string{string(reason), note}
+	e.ClosedReason, e.ClosedNote = reason, note
+	return e, true, nil
+}
+
+func (r *fakeRepository) Visit(ctx context.Context, appointmentID string) (encounter.Encounter, error) {
+	if err := inTx(ctx); err != nil {
+		return encounter.Encounter{}, err
+	}
+	if r.err != nil {
+		return encounter.Encounter{}, r.err
+	}
+	r.locked++
+	for _, e := range r.encounters {
+		if e.AppointmentID == appointmentID && r.visible(e) {
+			c := r.closed[appointmentID]
+			e.ClosedReason, e.ClosedNote = encounter.ClosedReason(c[0]), c[1]
+			return e, nil
+		}
+	}
+	return encounter.Encounter{}, encounter.ErrNotFound
+}
+
+// fakeReports holds the encounters whose visit report is signed, and counts the questions.
+type fakeReports struct {
+	err    error
+	signed map[string]bool
+	asked  int
+}
+
+func (r *fakeReports) VisitReportSigned(ctx context.Context, encounterID string) (bool, error) {
+	if err := inTx(ctx); err != nil {
+		return false, err
+	}
+	r.asked++
+	return r.signed[encounterID], r.err
 }
 
 func (r *fakeRepository) ByID(ctx context.Context, id string) (encounter.Encounter, error) {
@@ -323,10 +373,11 @@ func (a *fakeAuditor) Record(ctx context.Context, e auditevent.AuditEvent) error
 }
 
 type fixture struct {
-	repo  *fakeRepository
-	appts *fakeAppointments
-	audit *fakeAuditor
-	svc   *encounter.Service
+	reports *fakeReports
+	repo    *fakeRepository
+	appts   *fakeAppointments
+	audit   *fakeAuditor
+	svc     *encounter.Service
 }
 
 func bookedAt(id, patientID, role string, at time.Time) appointment.Appointment {
@@ -341,7 +392,7 @@ func bookedAt(id, patientID, role string, at time.Time) appointment.Appointment 
 // practitioner of a role the appointments of that role with a consent, the admin those with a consent.
 func newFixture() *fixture {
 	a, a2, b := bookedAt(apptA, patientA, roleA1, start), bookedAt(apptA2, patientA, roleA2, start.Add(time.Hour)), bookedAt(apptB, patientB, roleA1, start.Add(2*time.Hour))
-	f := &fixture{repo: &fakeRepository{}, audit: &fakeAuditor{}}
+	f := &fixture{repo: &fakeRepository{}, audit: &fakeAuditor{}, reports: &fakeReports{signed: map[string]bool{}}}
 	f.appts = &fakeAppointments{
 		repo:  f.repo,
 		appts: map[string]appointment.Appointment{apptA: a, apptA2: a2, apptB: b},
@@ -357,7 +408,7 @@ func newFixture() *fixture {
 			adminAcc + apptA2:  {Appointment: a2, PractitionerID: practA2, Level: access.Full},
 		},
 	}
-	f.svc = encounter.NewService(encounter.Ports{Repo: f.repo, Audit: f.audit, Tx: fakeTransactor{f: f}, Clock: clock.Fixed{T: now}, Appointments: f.appts})
+	f.svc = encounter.NewService(encounter.Ports{Repo: f.repo, Audit: f.audit, Tx: fakeTransactor{f: f}, Clock: clock.Fixed{T: now}, Appointments: f.appts, Reports: f.reports})
 	return f
 }
 

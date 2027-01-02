@@ -624,3 +624,9 @@ type NoShowFlag struct {
 	NoShows       int
 	WindowDays    int
 }
+
+// VisitState is what an in-person appointment's visit is (plan visit-close): Started once its practitioner started
+// it (it has an encounter).
+type VisitState struct {
+	Started bool
+}

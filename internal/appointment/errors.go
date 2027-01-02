@@ -72,6 +72,9 @@ var (
 	// ErrResourceBusy is returned when the visit's service needs a device another visit holds at an overlapping time
 	// (U4 of docs/clinic-cms/WAVE6.md, RM1).
 	ErrResourceBusy = errors.New("appointment: device busy")
+	// ErrVisitStarted is returned for a no-show of an in-person visit already started: it is closed with a reason
+	// instead (plan visit-close, decision 5).
+	ErrVisitStarted = errors.New("appointment: the visit has started")
 )
 
 // ErrShortKey is returned for a pseudonym key shorter than 32 bytes (nil asks for no pseudonyms at all).
